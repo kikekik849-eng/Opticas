@@ -171,7 +171,7 @@
                         <button onclick="sincronizarDatosMatriz()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3.5 py-2.5 rounded-2xl text-xs border border-slate-300 transition flex items-center gap-1.5" title="Vincular registros previos sin sucursal a Matriz">
                             <i class="fa-solid fa-database text-betesda-green"></i> Vincular Historial a Matriz
                         </button>
-                        <button onclick="restaurarSucursalesBase()" class="bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold px-3.5 py-2.5 rounded-2xl text-xs border border-amber-300 transition flex items-center gap-1.5" title="Limpiar sucursales residuales y dejar solo Matriz y sucursales vigentes">
+                        <button onclick="abrirModalLimpiarResiduales()" class="bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold px-3.5 py-2.5 rounded-2xl text-xs border border-amber-300 transition flex items-center gap-1.5" title="Limpiar sucursales residuales y dejar solo Matriz y sucursales vigentes">
                             <i class="fa-solid fa-broom text-betesda-gold"></i> Limpiar Residuales
                         </button>
                         <button id="btnNuevaSucursal" onclick="abrirModalSucursal()" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold px-4 py-2.5 rounded-2xl text-xs shadow transition flex items-center gap-1.5">
@@ -252,6 +252,28 @@
                 </div>
 
             </main>
+        </div>
+    </div>
+
+    <!-- MODAL CONFIRMAR LIMPIEZA DE RESIDUALES -->
+    <div id="modalLimpiarResiduales" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl shadow-2xl border-4 border-amber-400 p-6 w-full max-w-xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-amber-200 pb-3">
+                <h3 class="text-base font-extrabold text-amber-900 uppercase flex items-center gap-2">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-500 text-lg"></i> Confirmar Limpieza de Residuales
+                </h3>
+                <button onclick="cerrarModalLimpiarResiduales()" class="text-slate-400 hover:text-slate-600 font-bold text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div id="detalleLimpiarResiduales" class="space-y-3 text-xs">
+            </div>
+
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button type="button" onclick="cerrarModalLimpiarResiduales()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2.5 rounded-xl text-xs">Cancelar</button>
+                <button type="button" id="btnConfirmarLimpiezaResiduales" onclick="restaurarSucursalesBase()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs shadow flex items-center gap-1.5">
+                    <i class="fa-solid fa-broom"></i> Confirmar y Limpiar
+                </button>
+            </div>
         </div>
     </div>
 
@@ -539,24 +561,178 @@
             vincularRegistrosSinSucursalAMatriz(false);
         }
 
-        function restaurarSucursalesBase() {
+        function analizarLimpiezaResiduales() {
             const listaActual = JSON.parse(localStorage.getItem('opti_betesda_sucursales')) || [];
-            listaActual.forEach(s => {
-                if (s && s.id !== 'SUC-001' && !s.esMatriz) {
-                    registrarSucursalEliminada(s.id, s.clave, s.nombre);
+            const eliminadasSet = new Set(
+                (JSON.parse(localStorage.getItem(SUCURSALES_ELIMINADAS_KEY)) || [])
+                    .map(x => String(x || '').trim().toUpperCase())
+                    .filter(Boolean)
+            );
+
+            const vistas = new Set();
+            const conservadas = [];
+            const eliminables = [];
+
+            listaActual.forEach((s, idx) => {
+                if (!s || typeof s !== 'object') {
+                    eliminables.push({
+                        clave: `REG-${idx + 1}`,
+                        nombre: 'Registro corrupto / vacío',
+                        motivo: 'Estructura inválida'
+                    });
+                    return;
+                }
+
+                const claveNorm = String(s.clave || s.id || '').trim().toUpperCase();
+                const nombreNorm = String(s.nombre || '').trim();
+
+                if (!claveNorm || !nombreNorm) {
+                    eliminables.push({
+                        clave: claveNorm || `SIN-CLAVE-${idx + 1}`,
+                        nombre: nombreNorm || 'Sin nombre',
+                        motivo: 'Falta clave o nombre'
+                    });
+                    return;
+                }
+
+                const esMatriz = claveNorm === MATRIZ_DEFAULT.id || !!s.esMatriz;
+                const estaEliminada = !esMatriz && (
+                    eliminadasSet.has(claveNorm) ||
+                    eliminadasSet.has(nombreNorm.toUpperCase())
+                );
+
+                if (vistas.has(claveNorm)) {
+                    eliminables.push({
+                        id: s.id,
+                        clave: claveNorm,
+                        nombre: nombreNorm,
+                        motivo: 'Registro duplicado'
+                    });
+                    return;
+                }
+
+                if (estaEliminada) {
+                    eliminables.push({
+                        id: s.id,
+                        clave: claveNorm,
+                        nombre: nombreNorm,
+                        motivo: 'Marcada previamente como eliminada'
+                    });
+                    return;
+                }
+
+                if (!esMatriz && s.estatus !== 'Activa') {
+                    eliminables.push({
+                        id: s.id,
+                        clave: claveNorm,
+                        nombre: nombreNorm,
+                        motivo: `Estatus "${s.estatus || 'Inactiva'}"`
+                    });
+                    return;
+                }
+
+                vistas.add(claveNorm);
+                conservadas.push({
+                    ...s,
+                    id: esMatriz ? MATRIZ_DEFAULT.id : (s.id || claveNorm),
+                    clave: esMatriz ? MATRIZ_DEFAULT.clave : claveNorm,
+                    estatus: esMatriz ? 'Activa' : s.estatus,
+                    esMatriz
+                });
+            });
+
+            if (!conservadas.some(s => s.id === MATRIZ_DEFAULT.id)) {
+                conservadas.unshift({ ...MATRIZ_DEFAULT });
+            }
+
+            return { conservadas, eliminables };
+        }
+
+        function abrirModalLimpiarResiduales() {
+            const { conservadas, eliminables } = analizarLimpiezaResiduales();
+            const contenedor = document.getElementById('detalleLimpiarResiduales');
+            const btnConfirmar = document.getElementById('btnConfirmarLimpiezaResiduales');
+
+            const htmlConservadas = conservadas.map(s => `
+                <li class="flex items-center justify-between bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                    <span class="font-bold text-betesda-darkgreen">${s.clave} - ${s.nombre}</span>
+                    <span class="text-[10px] font-extrabold text-betesda-green uppercase">${s.esMatriz ? 'Matriz' : 'Activa'}</span>
+                </li>
+            `).join('');
+
+            const htmlEliminables = eliminables.length > 0
+                ? eliminables.map(e => `
+                    <li class="flex items-center justify-between bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-xl">
+                        <div>
+                            <span class="font-bold text-rose-800">${e.clave} - ${e.nombre}</span>
+                            <span class="block text-[10px] text-rose-600">${e.motivo}</span>
+                        </div>
+                        <span class="text-[10px] font-extrabold text-rose-700 uppercase">Se eliminará</span>
+                    </li>
+                `).join('')
+                : `<li class="p-3 text-center text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">No se detectaron registros residuales, duplicados ni sucursales inactivas por eliminar.</li>`;
+
+            contenedor.innerHTML = `
+                <div class="bg-amber-50 border border-amber-200 p-3 rounded-2xl text-amber-950 leading-relaxed">
+                    <p class="font-bold">Esta acción depurará únicamente registros residuales:</p>
+                    <ul class="list-disc pl-4 mt-1 space-y-0.5 text-[11px]">
+                        <li>Se eliminarán <strong>sucursales inactivas, duplicadas, corruptas o marcadas previamente como eliminadas</strong>.</li>
+                        <li><strong>Todas tus sucursales activas (${conservadas.length}) se conservarán intactas.</strong></li>
+                    </ul>
+                </div>
+
+                <div class="space-y-1.5">
+                    <span class="block text-[10px] font-extrabold text-rose-700 uppercase">Registros que se eliminarán (${eliminables.length}):</span>
+                    <ul class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                        ${htmlEliminables}
+                    </ul>
+                </div>
+
+                <div class="space-y-1.5">
+                    <span class="block text-[10px] font-extrabold text-betesda-green uppercase">Sucursales activas que se conservarán (${conservadas.length}):</span>
+                    <ul class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                        ${htmlConservadas}
+                    </ul>
+                </div>
+            `;
+
+            if (btnConfirmar) {
+                btnConfirmar.disabled = eliminables.length === 0;
+                btnConfirmar.classList.toggle('opacity-50', eliminables.length === 0);
+                btnConfirmar.classList.toggle('cursor-not-allowed', eliminables.length === 0);
+            }
+
+            document.getElementById('modalLimpiarResiduales').classList.remove('hidden');
+        }
+
+        function cerrarModalLimpiarResiduales() {
+            document.getElementById('modalLimpiarResiduales').classList.add('hidden');
+        }
+
+        function restaurarSucursalesBase() {
+            const { conservadas, eliminables } = analizarLimpiezaResiduales();
+
+            eliminables.forEach(item => {
+                if (item.id || item.clave || item.nombre) {
+                    registrarSucursalEliminada(item.id, item.clave, item.nombre);
                 }
             });
-            sucursalesDB = [{ ...MATRIZ_DEFAULT }];
-            sucursalActivaId = 'SUC-001';
+
+            sucursalesDB = conservadas;
+            if (!sucursalesDB.some(s => s.id === sucursalActivaId && s.estatus === 'Activa')) {
+                sucursalActivaId = MATRIZ_DEFAULT.id;
+            }
+
             localStorage.setItem('opti_betesda_sucursales', JSON.stringify(sucursalesDB));
             localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
             sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
 
+            cerrarModalLimpiarResiduales();
             renderSelectorSucursalHeader();
             renderFiltroSucursales();
             actualizarEstadisticas();
             renderSucursales();
-            showToast("Sucursales residuales limpiadas. Solo Matriz activa.", "success");
+            showToast(`Limpieza completada: ${eliminables.length} residual(es) eliminado(s), ${sucursalesDB.length} sucursal(es) activa(s) conservada(s).`, "success");
         }
 
         function vincularRegistrosSinSucursalAMatriz(mostrarNotificacion = true) {
