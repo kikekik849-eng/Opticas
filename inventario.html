@@ -36,6 +36,24 @@
         input[type=number] {
             -moz-appearance: textfield;
         }
+        /* Evita que celdas o filas encimen texto sobre el campo de búsqueda o dropdown */
+        .celda-buscador-articulo {
+            position: relative;
+            z-index: 25;
+            background-color: inherit;
+        }
+        #temp_search {
+            position: relative;
+            z-index: 26;
+            background-color: #ffffff;
+        }
+        #temp_dropdown {
+            z-index: 60;
+        }
+        .fila-articulo-registrado td {
+            position: relative;
+            z-index: 1;
+        }
         @media print {
             body * { visibility: hidden; }
             #printAreaModal, #printAreaModal * { visibility: visible; }
@@ -208,11 +226,11 @@
                             <div class="flex justify-between items-center">
                                 <h3 class="text-xs font-extrabold text-betesda-green uppercase">Artículos de la Factura</h3>
                             </div>
-                            <div class="overflow-x-auto border border-betesda-lightgreen rounded-xl max-h-[320px]">
-                                <table class="w-full text-left text-[11px] text-slate-700">
-                                    <thead class="bg-betesda-green/10 text-betesda-darkgreen font-bold sticky top-0 z-10">
+                            <div id="invoiceItemsScrollWrapper" class="overflow-x-auto overflow-y-auto border border-betesda-lightgreen rounded-xl max-h-[320px]">
+                                <table class="w-full text-left text-[11px] text-slate-700 border-collapse">
+                                    <thead class="bg-[#e6f2e8] text-betesda-darkgreen font-bold sticky top-0 z-20 shadow-sm">
                                         <tr>
-                                            <th class="p-2 min-w-[180px]">BUSCAR / PRODUCTO</th>
+                                            <th class="p-2 min-w-[200px]">BUSCAR / PRODUCTO</th>
                                             <th class="p-2 w-28">LOTE</th>
                                             <th class="p-2 text-center w-16">CANT</th>
                                             <th class="p-2 text-right w-24">COSTO U.</th>
@@ -227,12 +245,12 @@
                                             <th class="p-2 text-center w-12">ACC</th>
                                         </tr>
                                     </thead>
-                                    <!-- FILA DE CAPTURA RÁPIDA -->
-                                    <tbody class="bg-amber-50/70 border-b-2 border-betesda-yellow">
+                                    <!-- FILA DE CAPTURA RÁPIDA FIJA BAJO ENCABEZADO -->
+                                    <tbody class="bg-[#fffbeb] border-b-2 border-betesda-yellow sticky top-[33px] z-20 shadow-sm">
                                         <tr>
-                                            <td class="p-1.5 relative">
-                                                <input type="text" id="temp_search" oninput="filterTempProduct(this.value)" placeholder="Escribe para buscar..." class="bg-white border border-betesda-yellow rounded p-1 text-xs w-full font-semibold outline-none focus:ring-1 focus:ring-betesda-green">
-                                                <div id="temp_dropdown" class="absolute z-30 left-0 top-10 bg-white border border-betesda-lightgreen shadow-lg rounded-xl w-64 max-h-36 overflow-y-auto hidden"></div>
+                                            <td class="p-1.5 relative celda-buscador-articulo bg-[#fffbeb]">
+                                                <input type="text" id="temp_search" autocomplete="off" onfocus="filterTempProduct(this.value)" oninput="filterTempProduct(this.value)" placeholder="Escribe para buscar..." class="bg-white border border-betesda-yellow rounded p-1 text-xs w-full font-semibold outline-none focus:ring-1 focus:ring-betesda-green">
+                                                <div id="temp_dropdown" class="fixed bg-white border border-betesda-lightgreen shadow-xl rounded-xl w-72 max-h-44 overflow-y-auto hidden"></div>
                                             </td>
                                             <td class="p-1.5"><input type="text" id="temp_lote" class="bg-white border rounded p-1 text-xs w-full uppercase" placeholder="LOTE"></td>
                                             <td class="p-1.5 text-center"><input type="number" min="1" id="temp_cant" value="1" oninput="calcTempSubtotal()" class="bg-white border rounded p-1 text-xs w-14 text-center font-bold"></td>
@@ -250,9 +268,9 @@
                                         </tr>
                                     </tbody>
                                     <!-- LISTADO DE PARTIDAS GUARDADAS -->
-                                    <tbody id="invoiceItemsTableBody" class="divide-y divide-betesda-lightgreen/50"></tbody>
+                                    <tbody id="invoiceItemsTableBody" class="divide-y divide-betesda-lightgreen/50 bg-white"></tbody>
                                     <!-- FOOTER CON TOTALES DE TABLA -->
-                                    <tfoot class="bg-betesda-softgreen/90 border-t-2 border-betesda-green font-bold text-betesda-darkgreen sticky bottom-0">
+                                    <tfoot class="bg-[#e8f4ea] border-t-2 border-betesda-green font-bold text-betesda-darkgreen sticky bottom-0 z-10">
                                         <tr>
                                             <td colspan="2" class="p-2 text-right font-extrabold uppercase">Totales:</td>
                                             <td id="foot_total_cant" class="p-2 text-center font-black font-mono text-xs">0</td>
@@ -547,7 +565,33 @@
             if(f) f.value = today;
             renderInvoiceItems();
             renderInvoicesHistory();
+
+            const scrollWrapper = document.getElementById('invoiceItemsScrollWrapper');
+            if (scrollWrapper) {
+                scrollWrapper.addEventListener('scroll', positionTempDropdown);
+            }
+            window.addEventListener('resize', positionTempDropdown);
+            document.addEventListener('click', function(e) {
+                const input = document.getElementById('temp_search');
+                const dropdown = document.getElementById('temp_dropdown');
+                if (!dropdown || !input) return;
+                if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+                    dropdown.classList.add('hidden');
+                }
+            });
         };
+
+        function positionTempDropdown() {
+            const input = document.getElementById('temp_search');
+            const dropdown = document.getElementById('temp_dropdown');
+            if (!input || !dropdown || dropdown.classList.contains('hidden')) return;
+            const rect = input.getBoundingClientRect();
+            const dropdownWidth = Math.max(rect.width, 260);
+            const leftPos = Math.min(rect.left, window.innerWidth - dropdownWidth - 12);
+            dropdown.style.top = `${rect.bottom + 4}px`;
+            dropdown.style.left = `${Math.max(8, leftPos)}px`;
+            dropdown.style.width = `${dropdownWidth}px`;
+        }
 
         function aplicarRestriccionSucursalUsuario() {
             sucursalesDB = obtenerSucursales();
@@ -751,6 +795,10 @@
                 return;
             }
 
+            if (tempSelectedProd && text.trim() !== `${tempSelectedProd.marcaNombre} - ${tempSelectedProd.modeloNombre}`) {
+                tempSelectedProd = null;
+            }
+
             const freshCatalog = JSON.parse(localStorage.getItem('opti_betesda_history'));
             if (Array.isArray(freshCatalog)) {
                 productHistory = freshCatalog;
@@ -774,9 +822,11 @@
                 });
                 dropdown.innerHTML = html;
                 dropdown.classList.remove('hidden');
+                positionTempDropdown();
             } else {
                 dropdown.innerHTML = `<div class="p-2 text-xs text-slate-400">Sin coincidencias</div>`;
                 dropdown.classList.remove('hidden');
+                positionTempDropdown();
             }
         }
 
@@ -834,6 +884,7 @@
 
             tempSelectedProd = null;
             document.getElementById('temp_search').value = '';
+            document.getElementById('temp_dropdown').classList.add('hidden');
             document.getElementById('temp_lote').value = '';
             document.getElementById('temp_cant').value = 1;
             document.getElementById('temp_costo').value = 0;
@@ -941,9 +992,9 @@
                 if(item.tipo === '3') tipoTexto = 'Lente C.';
 
                 tbody.innerHTML += `
-                    <tr class="border-b hover:bg-betesda-softgreen/50">
-                        <td class="p-1.5 font-semibold">
-                            <div>${item.marca} - ${item.modelo}</div>
+                    <tr class="fila-articulo-registrado border-b hover:bg-betesda-softgreen/50">
+                        <td class="p-1.5 font-semibold bg-white">
+                            <div class="truncate max-w-[220px]" title="${item.marca} - ${item.modelo}">${item.marca} - ${item.modelo}</div>
                             <span class="text-[9px] text-betesda-green font-bold">(${tipoTexto})</span>
                         </td>
                         <td class="p-1.5"><input type="text" value="${item.lote || ''}" oninput="updateItemRowData(${index}, 'lote', this.value)" class="bg-white border rounded p-1 text-xs w-full uppercase font-medium" placeholder="Lote"></td>
