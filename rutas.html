@@ -314,7 +314,7 @@
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Sucursal Destino *</label>
-                        <select id="rutaDestino" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                        <select id="rutaDestino" onchange="cargarOpcionesArticulosRuta()" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
                         </select>
                     </div>
                 </div>
@@ -356,7 +356,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
                         <div class="sm:col-span-6">
                             <select id="selectItemExistenciaRuta" class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 text-xs font-medium outline-none focus:border-betesda-green">
-                                <option value="">-- Seleccionar producto o nota RX de origen --</option>
+                                <option value="">-- Seleccionar según el tipo de movimiento --</option>
                             </select>
                         </div>
                         <div class="sm:col-span-2">
@@ -488,6 +488,21 @@
                 String(s.nombre || '').toLowerCase() === String(rawId).toLowerCase()
             );
             return found ? found.id : null;
+        }
+
+        function normalizarFolioRuta(valor) {
+            return String(valor || '').trim().toUpperCase();
+        }
+
+        function tieneRutaActivaParaFolio(folio, tipoEspecifico = null) {
+            const target = normalizarFolioRuta(folio);
+            if (!target) return false;
+            const rutasActuales = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            return rutasActuales.some(r => {
+                if (!r || r.estatus !== 'En Ruta') return false;
+                if (tipoEspecifico && String(r.tipo || '') !== String(tipoEspecifico)) return false;
+                return (r.items || []).some(it => normalizarFolioRuta(it.codigo || it.folio || it.nota) === target);
+            });
         }
 
         let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
@@ -728,9 +743,9 @@
 
             const foliosYaEnRuta = new Set();
             rutasDB.forEach(r => {
-                if (r.estatus !== 'Cancelada') {
+                if (r.estatus !== 'Cancelada' && r.tipo === 'Envío RX a Taller Matriz') {
                     (r.items || []).forEach(it => {
-                        if (it.codigo) foliosYaEnRuta.add(String(it.codigo).toUpperCase());
+                        if (it.codigo) foliosYaEnRuta.add(normalizarFolioRuta(it.codigo));
                     });
                 }
             });
@@ -739,7 +754,7 @@
                 if (!v || v.cancelada) return false;
                 const sucVenta = v.sucursalId || 'SUC-001';
                 if (sucVenta === 'SUC-001') return false;
-                const folio = String(v.folio || v.nota || '').toUpperCase();
+                const folio = normalizarFolioRuta(v.folio || v.nota);
                 if (!folio || foliosYaEnRuta.has(folio)) return false;
 
                 const tieneMica = (v.items || []).some(i =>
@@ -797,7 +812,7 @@
 
         function despacharNotaRXAMatriz(folio, origenId) {
             const ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
-            const venta = ventas.find(v => String(v.folio || v.nota || '').toUpperCase() === String(folio).toUpperCase());
+            const venta = ventas.find(v => normalizarFolioRuta(v.folio || v.nota) === normalizarFolioRuta(folio));
 
             abrirModalNuevaRuta();
             document.getElementById('rutaTipo').value = 'Envío RX a Taller Matriz';
@@ -814,6 +829,7 @@
                 tipo: 'Trabajo RX'
             }];
             renderTablaItemsNuevaRuta();
+            cargarOpcionesArticulosRuta();
         }
 
         function actualizarEstadisticasRutas() {
@@ -1019,68 +1035,185 @@
         function ajustarPorTipoRuta() {
             const tipo = document.getElementById('rutaTipo').value;
             const chkMover = document.getElementById('rutaMoverInventario');
+            const selOrigen = document.getElementById('rutaOrigen');
+            const selDestino = document.getElementById('rutaDestino');
+            const esAdmin = !currentUser || esUsuarioAdministrador(currentUser);
+
             if (tipo === 'Envío RX a Taller Matriz') {
-                document.getElementById('rutaDestino').value = 'SUC-001';
+                selDestino.value = 'SUC-001';
+                chkMover.checked = false;
+            } else if (tipo === 'Retorno Trabajo Terminado') {
+                if (esAdmin) {
+                    selOrigen.value = 'SUC-001';
+                }
                 chkMover.checked = false;
             } else if (tipo === 'Traspaso de Inventario') {
                 chkMover.checked = true;
             } else {
                 chkMover.checked = false;
             }
+
+            cargarOpcionesArticulosRuta();
         }
 
         function cargarOpcionesArticulosRuta() {
             const origenId = document.getElementById('rutaOrigen').value;
+            const destinoId = document.getElementById('rutaDestino')?.value || '';
+            const tipoRuta = document.getElementById('rutaTipo')?.value || '';
             const select = document.getElementById('selectItemExistenciaRuta');
             if (!select) return;
 
             const existencias = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || [];
             const ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            const ordenesTaller = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
+            const rutasActuales = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
 
-            select.innerHTML = '<option value="">-- Seleccionar producto o nota RX de origen --</option>';
+            select.innerHTML = '<option value="">-- Seleccionar según el tipo de movimiento --</option>';
 
-            const notasOrigen = ventas.filter(v => (v.sucursalId || 'SUC-001') === origenId && !v.cancelada).slice(-25).reverse();
-            if (notasOrigen.length > 0) {
-                const grpNotas = document.createElement('optgroup');
-                grpNotas.label = 'Notas de Venta / Trabajos RX';
-                notasOrigen.forEach(v => {
-                    const folio = v.folio || v.nota || 'NOTA';
-                    const cliente = v.cliente || v.paciente || 'Cliente';
-                    const opt = document.createElement('option');
-                    opt.value = JSON.stringify({
-                        codigo: folio,
-                        descripcion: `Nota RX - ${cliente}`,
-                        tipo: 'Trabajo RX',
-                        maxCant: 1
+            const esEnvioTaller = tipoRuta === 'Envío RX a Taller Matriz';
+            const esRetornoTaller = tipoRuta === 'Retorno Trabajo Terminado';
+            const esTraspaso = tipoRuta === 'Traspaso de Inventario';
+            const esCobranzaInsumos = tipoRuta === 'Ruta de Cobranza / Insumos';
+
+            const estadoTerminadoTaller = new Map();
+            ordenesTaller.forEach(o => {
+                if (!o || !o.nota) return;
+                const folioNorm = normalizarFolioRuta(o.nota);
+                const est = String(o.estadoTaller || o.estado || '').trim();
+                const terminado = o.tallerTerminado === true || est === 'En Espera' || est === 'Entregado' || est === 'Listo' || est === 'Terminado';
+                if (terminado) {
+                    estadoTerminadoTaller.set(folioNorm, est || 'En Espera');
+                }
+            });
+
+            if (esEnvioTaller || esRetornoTaller) {
+                let notasFiltradas = [];
+
+                if (esEnvioTaller) {
+                    notasFiltradas = ventas.filter(v => {
+                        if (!v || v.cancelada || !v.nota) return false;
+                        const sucVenta = v.sucursalId || 'SUC-001';
+                        if (sucVenta !== origenId) return false;
+
+                        const folioNorm = normalizarFolioRuta(v.nota);
+                        const estVenta = String(v.estadoTaller || '').trim();
+                        const yaTerminada = v.tallerTerminado === true ||
+                            estVenta === 'En Espera' ||
+                            estVenta === 'Entregado' ||
+                            estVenta === 'Listo' ||
+                            estVenta === 'Terminado' ||
+                            estadoTerminadoTaller.has(folioNorm);
+
+                        if (yaTerminada) return false;
+                        if (tieneRutaActivaParaFolio(v.nota, tipoRuta)) return false;
+
+                        return (v.items || []).some(i =>
+                            (i.tipo || '').toLowerCase().includes('mica') ||
+                            (i.categoria || '').toLowerCase().includes('mica') ||
+                            (i.nombre || i.descripcion || '').toLowerCase().includes('mica') ||
+                            (i.nombre || i.descripcion || '').toLowerCase().includes('monofocal') ||
+                            (i.nombre || i.descripcion || '').toLowerCase().includes('bifocal') ||
+                            (i.nombre || i.descripcion || '').toLowerCase().includes('progresivo')
+                        ) || Boolean(v.rx || v.receta || v.graduacion);
                     });
-                    opt.textContent = `[RX] ${folio} - ${cliente}`;
-                    grpNotas.appendChild(opt);
-                });
+                }
+
+                if (esRetornoTaller) {
+                    const foliosEnRetorno = new Set();
+                    rutasActuales.forEach(r => {
+                        if (r && r.estatus !== 'Cancelada' && r.tipo === 'Retorno Trabajo Terminado') {
+                            (r.items || []).forEach(it => {
+                                const f = normalizarFolioRuta(it.codigo || it.folio || it.nota);
+                                if (f) foliosEnRetorno.add(f);
+                            });
+                        }
+                    });
+
+                    notasFiltradas = ventas.filter(v => {
+                        if (!v || v.cancelada || !v.nota) return false;
+                        const sucVenta = v.sucursalId || 'SUC-001';
+                        if (destinoId && sucVenta !== destinoId) return false;
+
+                        const folioNorm = normalizarFolioRuta(v.nota);
+                        const estVenta = String(v.estadoTaller || '').trim();
+                        if (estVenta === 'Entregado' || foliosEnRetorno.has(folioNorm)) return false;
+
+                        return v.tallerTerminado === true ||
+                            estVenta === 'En Espera' ||
+                            estVenta === 'Listo' ||
+                            estVenta === 'Terminado' ||
+                            estadoTerminadoTaller.has(folioNorm);
+                    });
+                }
+
+                const ultimasNotas = notasFiltradas.slice(-30).reverse();
+                const grpNotas = document.createElement('optgroup');
+                grpNotas.label = esEnvioTaller
+                    ? 'Notas RX Pendientes de Envío a Taller'
+                    : 'Trabajos RX Terminados Listos para Retorno';
+
+                if (ultimasNotas.length === 0) {
+                    const optEmpty = document.createElement('option');
+                    optEmpty.value = '';
+                    optEmpty.disabled = true;
+                    optEmpty.textContent = esEnvioTaller
+                        ? 'No hay notas RX pendientes de envío en la sucursal origen'
+                        : 'No hay trabajos RX terminados pendientes de retorno';
+                    grpNotas.appendChild(optEmpty);
+                } else {
+                    ultimasNotas.forEach(v => {
+                        const folio = v.folio || v.nota || 'NOTA';
+                        const cliente = v.cliente || v.paciente || 'Cliente';
+                        const opt = document.createElement('option');
+                        opt.value = JSON.stringify({
+                            codigo: folio,
+                            descripcion: esRetornoTaller ? `Retorno RX Terminado - ${cliente}` : `Nota RX - ${cliente}`,
+                            tipo: 'Trabajo RX',
+                            maxCant: 1
+                        });
+                        opt.textContent = `[RX] ${folio} - ${cliente}`;
+                        grpNotas.appendChild(opt);
+                    });
+                }
                 select.appendChild(grpNotas);
             }
 
-            const stockOrigen = existencias.filter(e => (e.sucursalId || 'SUC-001') === origenId && (parseInt(e.cantidad) || 0) > 0);
-            if (stockOrigen.length > 0) {
+            if (esTraspaso || esCobranzaInsumos) {
+                const stockOrigen = existencias.filter(e =>
+                    (e.sucursalId || 'SUC-001') === origenId && (parseInt(e.cantidad) || 0) > 0
+                );
+
                 const grpProd = document.createElement('optgroup');
-                grpProd.label = 'Inventario Disponible en Sucursal Origen';
-                stockOrigen.forEach(p => {
-                    const marca = p.marca || p.marcaNombre || '';
-                    const modelo = p.modelo || p.modeloNombre || p.nombre || p.descripcion || '';
-                    const codigo = p.codigo || p.barcode || p.sku || `${marca || 'PROD'}-${modelo || 'ITEM'}`;
-                    const desc = `${marca} ${modelo}`.trim() || codigo;
-                    const disp = parseInt(p.cantidad) || 0;
-                    const opt = document.createElement('option');
-                    opt.value = JSON.stringify({
-                        codigo,
-                        marca,
-                        modelo,
-                        descripcion: desc,
-                        tipo: 'Producto',
-                        maxCant: disp
+                grpProd.label = esTraspaso
+                    ? 'Inventario de Sucursal Origen para Traspaso'
+                    : 'Insumos / Productos Disponibles en Origen';
+
+                if (stockOrigen.length === 0) {
+                    const optEmpty = document.createElement('option');
+                    optEmpty.value = '';
+                    optEmpty.disabled = true;
+                    optEmpty.textContent = 'Sin existencias disponibles en la sucursal origen';
+                    grpProd.appendChild(optEmpty);
+                } else {
+                    stockOrigen.forEach(p => {
+                        const marca = p.marca || p.marcaNombre || '';
+                        const modelo = p.modelo || p.modeloNombre || p.nombre || p.descripcion || '';
+                        const codigo = p.codigo || p.barcode || p.sku || `${marca || 'PROD'}-${modelo || 'ITEM'}`;
+                        const desc = `${marca} ${modelo}`.trim() || codigo;
+                        const disp = parseInt(p.cantidad) || 0;
+                        const opt = document.createElement('option');
+                        opt.value = JSON.stringify({
+                            codigo,
+                            marca,
+                            modelo,
+                            descripcion: desc,
+                            tipo: 'Producto',
+                            maxCant: disp
+                        });
+                        opt.textContent = `[STOCK: ${disp}] ${codigo} - ${desc}`;
+                        grpProd.appendChild(opt);
                     });
-                    opt.textContent = `[STOCK: ${disp}] ${codigo} - ${desc}`;
-                    grpProd.appendChild(opt);
-                });
+                }
                 select.appendChild(grpProd);
             }
         }
@@ -1191,6 +1324,7 @@
             const sucDestino = sucursalesDB.find(s => s.id === destinoId) || { id: destinoId, nombre: destinoId };
             const folio = `RUT-${String(rutasDB.length + 1).padStart(4, '0')}`;
             const ahora = new Date().toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+            const foliosIncluidos = itemsNuevaRuta.map(it => normalizarFolioRuta(it.codigo)).filter(Boolean);
 
             const nuevaOrden = {
                 id: `RUTA_${Date.now()}`,
@@ -1205,6 +1339,7 @@
                 estatus,
                 notas,
                 moverInventario: esTraspasoStock,
+                folios: foliosIncluidos,
                 items: [...itemsNuevaRuta],
                 fechaCreacion: ahora,
                 creadoPor: currentUser ? currentUser.user : 'Admin',
