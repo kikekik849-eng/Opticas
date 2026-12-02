@@ -423,16 +423,36 @@
             }
         }
 
+        function normalizarFolioTallerRuta(valor) {
+            return String(valor || '').trim().toUpperCase();
+        }
+
+        function obtenerRutaActivaDeOrden(notaId) {
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || rutasDB || [];
+            const target = normalizarFolioTallerRuta(notaId);
+            if (!target || !Array.isArray(rutasDB)) return null;
+
+            return rutasDB.find(r => {
+                if (!r || r.estatus !== 'En Ruta') return false;
+                if (normalizarFolioTallerRuta(r.nota) === target || normalizarFolioTallerRuta(r.ordenId) === target) return true;
+                if (Array.isArray(r.folios) && r.folios.some(f => normalizarFolioTallerRuta(f) === target)) return true;
+                if (Array.isArray(r.ordenes) && r.ordenes.some(item =>
+                    typeof item === 'string'
+                        ? normalizarFolioTallerRuta(item) === target
+                        : (normalizarFolioTallerRuta(item.nota) === target || normalizarFolioTallerRuta(item.id) === target || normalizarFolioTallerRuta(item.folio) === target)
+                )) return true;
+                if (Array.isArray(r.items) && r.items.some(item =>
+                    normalizarFolioTallerRuta(item.nota) === target ||
+                    normalizarFolioTallerRuta(item.ordenId) === target ||
+                    normalizarFolioTallerRuta(item.folio) === target ||
+                    normalizarFolioTallerRuta(item.codigo) === target
+                )) return true;
+                return false;
+            }) || null;
+        }
+
         function estaEnRutaActiva(notaId) {
-            if (!Array.isArray(rutasDB)) return false;
-            return rutasDB.some(r =>
-                r && r.estatus === 'En Ruta' && (
-                    r.nota === notaId ||
-                    r.ordenId === notaId ||
-                    (Array.isArray(r.ordenes) && r.ordenes.some(item => (typeof item === 'string' ? item === notaId : (item.nota === notaId || item.id === notaId)))) ||
-                    (Array.isArray(r.items) && r.items.some(item => (item.nota === notaId || item.ordenId === notaId)))
-                )
-            );
+            return Boolean(obtenerRutaActivaDeOrden(notaId));
         }
 
         function startSidebarTimer() {
@@ -808,6 +828,12 @@
 
         function ejecutarMarcarTerminado() {
             if (!ordenSeleccionadaActual) return;
+            const rutaActiva = obtenerRutaActivaDeOrden(ordenSeleccionadaActual.nota);
+            if (rutaActiva) {
+                cerrarModalTerminado();
+                showToast(`No se puede marcar como terminado: la orden ${ordenSeleccionadaActual.nota} está En Ruta (${rutaActiva.folio || 'Ruta activa'}).`, "error");
+                return;
+            }
             const notaIngresada = document.getElementById('inputConfirmarNota').value.trim();
 
             if (notaIngresada.toUpperCase() !== ordenSeleccionadaActual.nota.toUpperCase()) {
