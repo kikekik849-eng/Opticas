@@ -2071,7 +2071,11 @@
 
                 let btnMarcarEntregadoRow = '';
                 if (!v.cancelada && estadoTallerVal !== 'Entregado') {
-                    if (v.saldoPendiente > 0) {
+                    const rutaActivaRow = obtenerRutaActivaDeVenta(v.nota || v.folio);
+                    if (rutaActivaRow) {
+                        const msgRuta = `No se puede entregar: la nota ${v.nota} está En Ruta (${rutaActivaRow.folio || 'Ruta activa'})`;
+                        btnMarcarEntregadoRow = `<button onclick="showToast('${msgRuta}', 'error')" class="bg-sky-100 text-sky-700 border border-sky-300 px-2 py-1.5 rounded-lg text-xs cursor-not-allowed" title="${msgRuta}"><i class="fa-solid fa-truck-fast"></i></button>`;
+                    } else if (v.saldoPendiente > 0) {
                         btnMarcarEntregadoRow = `<button onclick="showToast('No se puede entregar: La venta tiene saldo pendiente de $${v.saldoPendiente.toFixed(2)}', 'error')" class="bg-slate-300 text-slate-500 px-2 py-1.5 rounded-lg text-xs cursor-not-allowed" title="Requiere pago completo"><i class="fa-solid fa-lock"></i></button>`;
                     } else {
                         btnMarcarEntregadoRow = `<button onclick="marcarEntregadoDirecto('${v.nota}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1.5 rounded-lg text-xs shadow transition" title="Marcar como Entregado"><i class="fa-solid fa-check-double"></i></button>`;
@@ -2594,12 +2598,37 @@
             setTimeout(() => { window.print(); }, 200);
         }
 
+        function normalizarFolioRutaVenta(valor) {
+            return String(valor || '').trim().toUpperCase();
+        }
+
+        function obtenerRutaActivaDeVenta(notaOrFolio) {
+            const target = normalizarFolioRutaVenta(notaOrFolio);
+            if (!target) return null;
+
+            const rutasActuales = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            return rutasActuales.find(r => {
+                if (!r || r.estatus !== 'En Ruta') return false;
+                const foliosRuta = Array.isArray(r.folios) ? r.folios.map(normalizarFolioRutaVenta) : [];
+                const itemsMatch = (r.items || []).some(it =>
+                    normalizarFolioRutaVenta(it.codigo || it.folio || it.nota) === target
+                );
+                return foliosRuta.includes(target) || itemsMatch;
+            }) || null;
+        }
+
         function marcarEntregadoDirecto(notaId) {
             const venta = buscarVentaActivaSucursal(notaId);
             if (!venta) return;
 
             if (venta.saldoPendiente > 0) {
                 showToast(`No se puede entregar: La venta tiene un saldo pendiente de $${venta.saldoPendiente.toFixed(2)}. Debe liquidarse primero.`, "error");
+                return;
+            }
+
+            const rutaActiva = obtenerRutaActivaDeVenta(venta.nota || venta.folio || notaId);
+            if (rutaActiva) {
+                showToast(`No se puede entregar: la nota ${venta.nota} se encuentra En Ruta (${rutaActiva.folio || 'Ruta activa'}).`, "error");
                 return;
             }
 
@@ -3184,7 +3213,13 @@
 
             const btnMarcarEntregado = document.getElementById('btnMarcarEntregadoDesdeDetalle');
             if (!venta.cancelada && estadoActual !== 'Entregado') {
-                if (saldo > 0) {
+                const rutaActivaDetalle = obtenerRutaActivaDeVenta(venta.nota || venta.folio);
+                if (rutaActivaDetalle) {
+                    btnMarcarEntregado.classList.remove('hidden');
+                    btnMarcarEntregado.className = "bg-sky-100 text-sky-800 border border-sky-300 font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-1.5 cursor-not-allowed";
+                    btnMarcarEntregado.innerHTML = `<i class="fa-solid fa-truck-fast"></i> En Ruta (${rutaActivaDetalle.folio || 'Tránsito'})`;
+                    btnMarcarEntregado.onclick = () => showToast(`No se puede entregar: la nota ${venta.nota} está En Ruta (${rutaActivaDetalle.folio || 'Ruta activa'}).`, "error");
+                } else if (saldo > 0) {
                     btnMarcarEntregado.classList.remove('hidden');
                     btnMarcarEntregado.className = "bg-slate-300 text-slate-500 font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-1.5 cursor-not-allowed";
                     btnMarcarEntregado.innerHTML = `<i class="fa-solid fa-lock"></i> Requiere Liquidación ($${saldo.toFixed(2)})`;
