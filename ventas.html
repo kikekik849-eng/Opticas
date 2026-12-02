@@ -58,6 +58,15 @@
                 background: white !important; 
                 overflow: visible !important;
             }
+            .ticket-page-break {
+                page-break-before: always !important;
+                break-before: page !important;
+                display: block !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+            }
             .no-print { display: none !important; }
         }
 
@@ -3328,9 +3337,7 @@
             }
 
             return `
-                <div style="margin: 10px 0 8px 0; border-top: 2px dashed #000; text-align: center; font-size: 9px; font-weight: 900; letter-spacing: 1px; padding-top: 4px;">
-                    ✂ - - - - CORTAR AQUÍ (ORDEN DE TALLER) - - - - ✂
-                </div>
+                <div class="ticket-page-break"></div>
 
                 <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 11px; color: #000; width: 76mm; box-sizing: border-box; line-height: 1.3; background: #fff; padding: 2mm; page-break-inside: avoid;">
                     <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 6px;">
