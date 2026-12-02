@@ -230,7 +230,7 @@
                                 <table class="w-full text-left text-[11px] text-slate-700 border-collapse">
                                     <thead class="bg-[#e6f2e8] text-betesda-darkgreen font-bold sticky top-0 z-20 shadow-sm">
                                         <tr>
-                                            <th class="p-2 min-w-[200px]">BUSCAR / PRODUCTO</th>
+                                            <th class="p-2 min-w-[260px] w-[28%]">BUSCAR / PRODUCTO</th>
                                             <th class="p-2 w-28">LOTE</th>
                                             <th class="p-2 text-center w-16">CANT</th>
                                             <th class="p-2 text-right w-24">COSTO U.</th>
@@ -249,8 +249,8 @@
                                     <tbody class="bg-[#fffbeb] border-b-2 border-betesda-yellow sticky top-[33px] z-20 shadow-sm">
                                         <tr>
                                             <td class="p-1.5 relative celda-buscador-articulo bg-[#fffbeb]">
-                                                <input type="text" id="temp_search" autocomplete="off" onfocus="filterTempProduct(this.value)" oninput="filterTempProduct(this.value)" placeholder="Escribe para buscar..." class="bg-white border border-betesda-yellow rounded p-1 text-xs w-full font-semibold outline-none focus:ring-1 focus:ring-betesda-green">
-                                                <div id="temp_dropdown" class="fixed bg-white border border-betesda-lightgreen shadow-xl rounded-xl w-72 max-h-44 overflow-y-auto hidden"></div>
+                                                <input type="text" id="temp_search" autocomplete="off" onfocus="filterTempProduct(this.value)" oninput="filterTempProduct(this.value)" placeholder="Escribe para buscar..." class="bg-white border border-betesda-yellow rounded p-1.5 text-xs w-full font-semibold outline-none focus:ring-1 focus:ring-betesda-green">
+                                                <div id="temp_dropdown" class="fixed bg-white border-2 border-betesda-green shadow-2xl rounded-xl w-[360px] max-w-[92vw] max-h-60 overflow-y-auto hidden"></div>
                                             </td>
                                             <td class="p-1.5"><input type="text" id="temp_lote" class="bg-white border rounded p-1 text-xs w-full uppercase" placeholder="LOTE"></td>
                                             <td class="p-1.5 text-center"><input type="number" min="1" id="temp_cant" value="1" oninput="calcTempSubtotal()" class="bg-white border rounded p-1 text-xs w-14 text-center font-bold"></td>
@@ -308,6 +308,32 @@
                             <i class="fa-solid fa-clock-rotate-left text-betesda-yellow mr-1.5"></i> Historial de Facturas
                         </h2>
                         <span id="invoiceCountBadge" class="bg-betesda-lightgreen text-betesda-darkgreen text-[10px] font-bold px-2.5 py-0.5 rounded-full">0 Facturas</span>
+                    </div>
+
+                    <!-- FILTROS DE BÚSQUEDA EN HISTORIAL -->
+                    <div class="bg-betesda-softgreen/80 border border-betesda-lightgreen rounded-xl p-2.5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end text-xs">
+                        <div class="sm:col-span-5">
+                            <label for="histSearchInput" class="block text-[10px] font-bold text-betesda-green uppercase mb-0.5">Folio o Proveedor</label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
+                                    <i class="fa-solid fa-magnifying-glass text-[11px]"></i>
+                                </span>
+                                <input type="text" id="histSearchInput" oninput="renderInvoicesHistory()" placeholder="Buscar por folio, proveedor o tipo..." class="w-full bg-white border border-betesda-lightgreen rounded-lg pl-8 pr-2.5 py-1.5 text-xs font-medium outline-none focus:border-betesda-green">
+                            </div>
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label for="histFechaDesde" class="block text-[10px] font-bold text-betesda-green uppercase mb-0.5">Desde</label>
+                            <input type="date" id="histFechaDesde" onchange="renderInvoicesHistory()" class="w-full bg-white border border-betesda-lightgreen rounded-lg px-2 py-1.5 text-xs outline-none focus:border-betesda-green">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="histFechaHasta" class="block text-[10px] font-bold text-betesda-green uppercase mb-0.5">Hasta</label>
+                            <input type="date" id="histFechaHasta" onchange="renderInvoicesHistory()" class="w-full bg-white border border-betesda-lightgreen rounded-lg px-2 py-1.5 text-xs outline-none focus:border-betesda-green">
+                        </div>
+                        <div class="sm:col-span-2 flex justify-end">
+                            <button type="button" onclick="clearHistoryFilters()" class="w-full bg-white hover:bg-betesda-lightgreen/50 text-betesda-darkgreen border border-betesda-green font-bold py-1.5 px-2.5 rounded-lg text-[11px] transition flex items-center justify-center gap-1" title="Limpiar filtros">
+                                <i class="fa-solid fa-rotate-left"></i> <span>Limpiar</span>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="overflow-x-auto border border-betesda-lightgreen rounded-xl max-h-[220px]">
@@ -586,11 +612,14 @@
             const dropdown = document.getElementById('temp_dropdown');
             if (!input || !dropdown || dropdown.classList.contains('hidden')) return;
             const rect = input.getBoundingClientRect();
-            const dropdownWidth = Math.max(rect.width, 260);
-            const leftPos = Math.min(rect.left, window.innerWidth - dropdownWidth - 12);
+            const dropdownWidth = Math.min(Math.max(rect.width + 70, 340), window.innerWidth - 16);
+            const leftPos = Math.min(rect.left, window.innerWidth - dropdownWidth - 8);
+            const espacioAbajo = window.innerHeight - rect.bottom - 12;
+            const maxAltura = Math.max(160, Math.min(250, espacioAbajo));
             dropdown.style.top = `${rect.bottom + 4}px`;
             dropdown.style.left = `${Math.max(8, leftPos)}px`;
             dropdown.style.width = `${dropdownWidth}px`;
+            dropdown.style.maxHeight = `${maxAltura}px`;
         }
 
         function aplicarRestriccionSucursalUsuario() {
@@ -812,13 +841,22 @@
             );
 
             if(matches.length > 0) {
-                let html = '';
+                const pistaScroll = matches.length > 4
+                    ? `<div class="sticky top-0 z-10 bg-betesda-softgreen border-b border-betesda-lightgreen px-2.5 py-1 text-[10px] font-bold text-betesda-darkgreen flex justify-between items-center">
+                        <span>${matches.length} modelos encontrados</span>
+                        <span class="text-betesda-green"><i class="fa-solid fa-arrows-up-down mr-1"></i>Desliza para ver más</span>
+                       </div>`
+                    : '';
+                let html = pistaScroll;
                 matches.forEach(m => {
                     let tipoTag = 'Armazón';
                     if(m.tipo === '2') tipoTag = 'Accesorio';
                     if(m.tipo === '3') tipoTag = `Lente C. (${m.tipoLente || 'Blandos'})`;
 
-                    html += `<div onclick="selectTempProduct('${m.id}')" class="p-2 hover:bg-betesda-lightgreen cursor-pointer text-xs font-semibold border-b border-slate-100">${m.marcaNombre} - ${m.modeloNombre} <span class="text-[10px] text-betesda-green font-bold">(${tipoTag})</span></div>`;
+                    html += `<div onclick="selectTempProduct('${m.id}')" class="px-2.5 py-2 hover:bg-betesda-lightgreen cursor-pointer text-xs font-semibold border-b border-slate-100 flex items-center justify-between gap-2">
+                        <span class="break-words">${m.marcaNombre} - ${m.modeloNombre}</span>
+                        <span class="text-[10px] text-betesda-green font-bold shrink-0">(${tipoTag})</span>
+                    </div>`;
                 });
                 dropdown.innerHTML = html;
                 dropdown.classList.remove('hidden');
@@ -1127,16 +1165,54 @@
             renderInvoicesHistory();
         }
 
+        function clearHistoryFilters() {
+            const q = document.getElementById('histSearchInput');
+            const d = document.getElementById('histFechaDesde');
+            const h = document.getElementById('histFechaHasta');
+            if (q) q.value = '';
+            if (d) d.value = '';
+            if (h) h.value = '';
+            renderInvoicesHistory();
+        }
+
         function renderInvoicesHistory() {
             const tbody = document.getElementById('invoicesHistoryTableBody');
             const badge = document.getElementById('invoiceCountBadge');
             if(!tbody) return;
 
-            const filtradas = invoicesHistory.filter(inv => (inv.sucursalId || TALLER_MATRIZ.id) === sucursalActiva.id);
-            badge.textContent = `${filtradas.length} Facturas`;
+            const query = (document.getElementById('histSearchInput')?.value || '').trim().toLowerCase();
+            const desde = (document.getElementById('histFechaDesde')?.value || '').trim();
+            const hasta = (document.getElementById('histFechaHasta')?.value || '').trim();
+
+            const porSucursal = invoicesHistory.filter(inv => (inv.sucursalId || TALLER_MATRIZ.id) === sucursalActiva.id);
+            const filtradas = porSucursal.filter(inv => {
+                const folio = String(inv.folio || '').toLowerCase();
+                const proveedor = String(inv.proveedor || '').toLowerCase();
+                const tipo = String(inv.tipoEntrada || '').toLowerCase();
+                const fecha = String(inv.fecha || '').trim();
+
+                if (query && !folio.includes(query) && !proveedor.includes(query) && !tipo.includes(query)) {
+                    return false;
+                }
+                if (desde && (!fecha || fecha < desde)) {
+                    return false;
+                }
+                if (hasta && (!fecha || fecha > hasta)) {
+                    return false;
+                }
+                return true;
+            });
+
+            const hayFiltroActivo = Boolean(query || desde || hasta);
+            badge.textContent = hayFiltroActivo
+                ? `${filtradas.length} de ${porSucursal.length} Facturas`
+                : `${filtradas.length} Facturas`;
 
             if(filtradas.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="p-3 text-center text-slate-400">No hay facturas registradas en ${sucursalActiva.nombre}.</td></tr>`;
+                const msgVacio = hayFiltroActivo
+                    ? `No hay facturas que coincidan con el filtro en ${sucursalActiva.nombre}.`
+                    : `No hay facturas registradas en ${sucursalActiva.nombre}.`;
+                tbody.innerHTML = `<tr><td colspan="7" class="p-3 text-center text-slate-400">${msgVacio}</td></tr>`;
                 return;
             }
 
