@@ -32,15 +32,15 @@
         /* 1. Estilos exclusivos para tickets térmicos (80mm) */
         @media print {
             @page {
-                size: 80mm 200mm;
+                size: 80mm auto;
                 margin: 0mm;
             }
             body:not(.is-printing-carta), body:not(.is-printing-carta) html {
                 width: 80mm;
-                height: 200mm;
+                height: auto !important;
                 margin: 0 !important;
                 padding: 0 !important;
-                overflow: hidden !important;
+                overflow: visible !important;
             }
             body:not(.is-printing-carta) * { visibility: hidden; }
             #printArea:not(.print-format-carta), #printArea:not(.print-format-carta) * { visibility: visible; }
@@ -51,14 +51,12 @@
                 top: 0 !important; 
                 width: 76mm !important; 
                 max-width: 76mm !important;
-                height: 196mm !important;
-                max-height: 196mm !important;
+                height: auto !important;
+                max-height: none !important;
                 margin: 0 auto !important;
                 padding: 2mm !important; 
                 background: white !important; 
-                overflow: hidden !important;
-                page-break-after: avoid !important;
-                page-break-inside: avoid !important;
+                overflow: visible !important;
             }
             .no-print { display: none !important; }
         }
@@ -3261,6 +3259,116 @@
             document.getElementById('modalDetalleVenta').classList.add('hidden');
         }
 
+        function construirHtmlOrdenTallerTicket(ventaObj) {
+            const micasItems = (ventaObj.items || []).filter(item => item.tipo === 'MICA' || item.rx);
+            if (micasItems.length === 0) return '';
+
+            const nombreSucursalOrigen = ventaObj.sucursalNombre || sucursalActiva.nombre;
+            const nombreTallerDestino = ventaObj.tallerSucursalNombre || TALLER_MATRIZ.nombre;
+
+            let detalleMicasHtml = '';
+            micasItems.forEach((item) => {
+                const rxInfo = item.rx ? `
+                    <div style="margin-top: 4px; border: 1px solid #000; padding: 4px; font-size: 9.5px; font-family: monospace;">
+                        <div style="font-weight: 900; border-bottom: 1px solid #000; margin-bottom: 3px; text-transform: uppercase;">GRADUACIÓN (RX) - ${item.rx.tipoArmazon || 'Armazón'}</div>
+                        <table style="width: 100%; text-align: center; border-collapse: collapse; font-size: 9px;">
+                            <thead>
+                                <tr style="background: #000; color: #fff;">
+                                    <th style="border: 1px solid #000; padding: 1.5px;">RX</th>
+                                    <th style="border: 1px solid #000; padding: 1.5px;">ESF</th>
+                                    <th style="border: 1px solid #000; padding: 1.5px;">CIL</th>
+                                    <th style="border: 1px solid #000; padding: 1.5px;">EJE</th>
+                                    <th style="border: 1px solid #000; padding: 1.5px;">A.D.D.</th>
+                                    <th style="border: 1px solid #000; padding: 1.5px;">A.O.</th>
+                                    <th style="border: 1px solid #000; padding: 1.5px;">D.I.</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td style="border: 1px solid #000; font-weight: bold; background: #eee;">OD</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.od && item.rx.od.esf) || '0.00'}</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.od && item.rx.od.cil) || '0.00'}</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.od && item.rx.od.eje) || '-'}</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.od && item.rx.od.add) || '-'}</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.od && item.rx.od.ao) || '-'}</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.od && item.rx.od.di) || '-'}</td>
+                                </tr>
+                                <tr>
+                                    <td style="border: 1px solid #000; font-weight: bold; background: #eee;">OI</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.oi && item.rx.oi.esf) || '0.00'}</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.oi && item.rx.oi.cil) || '0.00'}</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.oi && item.rx.oi.eje) || '-'}</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.oi && item.rx.oi.add) || '-'}</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.oi && item.rx.oi.ao) || '-'}</td>
+                                    <td style="border: 1px solid #000; padding: 1.5px;">${(item.rx.oi && item.rx.oi.di) || '-'}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                ` : `<div style="font-style: italic; font-size: 10px; margin-top: 3px;">Sin graduación específica registrada.</div>`;
+
+                detalleMicasHtml += `
+                    <div style="margin-bottom: 6px; border-bottom: 1px dashed #000; padding-bottom: 5px;">
+                        <div><strong>Concepto:</strong> <span style="font-size: 11px; font-weight: 900;">${item.nombre}</span></div>
+                        <div><strong>Cantidad:</strong> ${item.cantidad}</div>
+                        ${rxInfo}
+                    </div>
+                `;
+            });
+
+            const armazonesItems = (ventaObj.items || []).filter(item => item.tipo === 'PRODUCTO' || item.tipoArmazonVenta);
+            let detalleArmazonHtml = '';
+            if (armazonesItems.length > 0) {
+                detalleArmazonHtml = `
+                    <div style="margin-bottom: 6px; border: 1px solid #000; padding: 4px; font-size: 10px;">
+                        <strong>ARMAZÓN / PRODUCTO:</strong><br>
+                        ${armazonesItems.map(a => `• ${a.cantidad}x ${a.nombre}`).join('<br>')}
+                    </div>
+                `;
+            }
+
+            return `
+                <div style="margin: 10px 0 8px 0; border-top: 2px dashed #000; text-align: center; font-size: 9px; font-weight: 900; letter-spacing: 1px; padding-top: 4px;">
+                    ✂ - - - - CORTAR AQUÍ (ORDEN DE TALLER) - - - - ✂
+                </div>
+
+                <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 11px; color: #000; width: 76mm; box-sizing: border-box; line-height: 1.3; background: #fff; padding: 2mm; page-break-inside: avoid;">
+                    <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 6px;">
+                        <h2 style="margin: 0; font-size: 14px; text-transform: uppercase; font-weight: 900;">ÓPTICA BETESDA</h2>
+                        <div style="margin: 3px 0 0 0; font-size: 11px; font-weight: 900; background: #000; color: #fff; padding: 2px; text-transform: uppercase;">
+                            ORDEN DE TALLER / LABORATORIO · ${nombreTallerDestino}
+                        </div>
+                        <p style="margin: 3px 0 0 0; font-size: 12.5px; font-weight: 900;">${ventaObj.nota} · ${nombreSucursalOrigen}</p>
+                    </div>
+
+                    <div style="font-size: 10.5px; line-height: 1.35; margin-bottom: 6px; border-bottom: 1px solid #000; padding-bottom: 5px;">
+                        <div><strong>SUCURSAL ORIGEN:</strong> ${nombreSucursalOrigen}</div>
+                        <div><strong>TALLER DESTINO:</strong> ${nombreTallerDestino}</div>
+                        <div><strong>FECHA VENTA:</strong> ${ventaObj.fecha} ${ventaObj.hora}</div>
+                        <div><strong>FECHA ENTREGA:</strong> <span style="font-size: 11.5px; font-weight: 900; text-decoration: underline;">${ventaObj.fechaEntrega || 'Por definir'}</span></div>
+                        <div><strong>PACIENTE:</strong> <span style="font-size: 11.5px; font-weight: 900;">${ventaObj.paciente}</span></div>
+                        <div><strong>TELÉFONO:</strong> ${ventaObj.telefono || 'N/A'}</div>
+                    </div>
+
+                    ${detalleArmazonHtml}
+
+                    <div style="margin-bottom: 6px;">
+                        <div style="font-size: 10px; font-weight: 900; text-transform: uppercase; border-bottom: 1px solid #000; margin-bottom: 4px;">Detalle de Micas y Dioptrías:</div>
+                        ${detalleMicasHtml}
+                    </div>
+
+                    <div style="border-top: 1px solid #000; padding-top: 5px; margin-top: 6px; text-align: center; font-size: 10px; font-weight: bold;">
+                        <div>Observaciones / Taller:</div>
+                        <div style="border: 1px solid #000; height: 28px; margin-top: 3px;"></div>
+                    </div>
+
+                    <div style="text-align: center; margin-top: 8px; font-size: 9.5px; font-weight: bold; border-top: 1px dashed #000; padding-top: 4px;">
+                        Óptica Betesda · Control de Taller (${nombreTallerDestino})
+                    </div>
+                </div>
+            `;
+        }
+
         function generarImpresionTicket(ventaObj) {
             let rowsHtml = '';
             let totalCalculado = 0;
@@ -3432,6 +3540,7 @@
                     </div>
 
                 </div>
+                ${construirHtmlOrdenTallerTicket(ventaObj)}
             `;
             setTimeout(() => { window.print(); }, 200);
         }
