@@ -2217,6 +2217,62 @@
             actualizarDisplayNota();
         }
 
+        function calcularCobrosDelDiaSucursal(fechaObjetivo) {
+            const ventasSucursal = ventasRealizadasDB.filter(v => perteneceASucursalActiva(v));
+            let efec = 0, tarj = 0, transf = 0;
+            let totalCobradoHoy = 0;
+            let countVigentes = 0, countCanceladas = 0, montoCancelado = 0;
+
+            ventasSucursal.forEach(v => {
+                if (v.cancelada) {
+                    if (v.fecha === fechaObjetivo) {
+                        countCanceladas++;
+                        montoCancelado += (parseFloat(v.montoCobradoAhora !== undefined ? v.montoCobradoAhora : v.total) || 0);
+                    }
+                    return;
+                }
+
+                const tieneHistorial = Array.isArray(v.historialAbonos) && v.historialAbonos.length > 0;
+                let tuvoCobroEnFecha = false;
+
+                if (tieneHistorial) {
+                    v.historialAbonos.forEach(ab => {
+                        if (ab.fecha === fechaObjetivo) {
+                            tuvoCobroEnFecha = true;
+                            const montoAb = parseFloat(ab.monto) || 0;
+                            totalCobradoHoy += montoAb;
+                            const met = (ab.metodo || v.metodoPago || 'Efectivo').toLowerCase();
+                            if (met.includes('tarjeta')) tarj += montoAb;
+                            else if (met.includes('transfer')) transf += montoAb;
+                            else efec += montoAb;
+                        }
+                    });
+                } else if (v.fecha === fechaObjetivo) {
+                    tuvoCobroEnFecha = true;
+                    const montoBase = parseFloat(v.montoCobradoAhora !== undefined ? v.montoCobradoAhora : v.total) || 0;
+                    totalCobradoHoy += montoBase;
+                    const met = (v.metodoPago || 'Efectivo').toLowerCase();
+                    if (met.includes('tarjeta')) tarj += montoBase;
+                    else if (met.includes('transfer')) transf += montoBase;
+                    else efec += montoBase;
+                }
+
+                if (tuvoCobroEnFecha || v.fecha === fechaObjetivo) {
+                    countVigentes++;
+                }
+            });
+
+            return {
+                efectivo: efec,
+                tarjeta: tarj,
+                transferencia: transf,
+                totalCobradoHoy,
+                countVigentes,
+                countCanceladas,
+                montoCancelado
+            };
+        }
+
         function renderVentasDiarias() {
             const tbody = document.getElementById('tablaVentasDiariasBody');
             const lblTotalDia = document.getElementById('lblTotalVentasDia');
@@ -2235,7 +2291,10 @@
                     (v.telefono && v.telefono.toLowerCase().includes(query))
                 );
             } else {
-                listaVentas = ventasSucursal.filter(v => v.fecha === hoyStr);
+                listaVentas = ventasSucursal.filter(v => {
+                    if (v.fecha === hoyStr) return true;
+                    return Array.isArray(v.historialAbonos) && v.historialAbonos.some(ab => ab.fecha === hoyStr);
+                });
             }
 
             if (listaVentas.length === 0) {
@@ -2333,42 +2392,14 @@
                 `;
             });
 
-            if (query) {
-                let vigentes = listaVentas.filter(v => !v.cancelada);
-                lblTotalDia.textContent = `$${vigentes.reduce((acc, v) => acc + (v.montoCobradoAhora !== undefined ? v.montoCobradoAhora : v.total), 0).toFixed(2)}`;
-                lblCountDia.textContent = listaVentas.length;
-            } else {
-                let ventasHoy = ventasSucursal.filter(v => v.fecha === hoyStr && !v.cancelada);
-                let todasHoy = ventasSucursal.filter(v => v.fecha === hoyStr);
-                lblTotalDia.textContent = `$${ventasHoy.reduce((acc, v) => acc + (v.montoCobradoAhora !== undefined ? v.montoCobradoAhora : v.total), 0).toFixed(2)}`;
-                lblCountDia.textContent = todasHoy.length;
-            }
+            const resumenHoy = calcularCobrosDelDiaSucursal(hoyStr);
+            lblTotalDia.textContent = `$${resumenHoy.totalCobradoHoy.toFixed(2)}`;
+            lblCountDia.textContent = listaVentas.length;
         }
 
         function abrirModalCierreCaja() {
             const hoyStr = new Date().toISOString().split('T')[0];
-            const ventasHoy = ventasRealizadasDB.filter(v => v.fecha === hoyStr && perteneceASucursalActiva(v));
-
-            let efec = 0, tarj = 0, transf = 0;
-            let countVigentes = 0, countCanceladas = 0, montoCancelado = 0;
-
-            ventasHoy.forEach(v => {
-                if (v.cancelada) {
-                    countCanceladas++;
-                    montoCancelado += (v.montoCobradoAhora !== undefined ? v.montoCobradoAhora : v.total);
-                } else {
-                    countVigentes++;
-                    let abonos = v.historialAbonos || [{ monto: v.montoCobradoAhora || v.total, metodo: v.metodoPago }];
-                    abonos.forEach(ab => {
-                        const met = (ab.metodo || 'Efectivo').toLowerCase();
-                        if (met.includes('tarjeta')) tarj += ab.monto;
-                        else if (met.includes('transfer')) transf += ab.monto;
-                        else efec += ab.monto;
-                    });
-                }
-            });
-
-            const totalNeto = efec + tarj + transf;
+            const resumen = calcularCobrosDelDiaSucursal(hoyStr);
 
             cierreCalculadoTemporal = {
                 sucursalId: sucursalActiva.id,
@@ -2376,26 +2407,26 @@
                 fecha: hoyStr,
                 hora: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
                 usuario: currentUser ? currentUser.user : 'Admin',
-                efectivo: efec,
-                tarjeta: tarj,
-                transferencia: transf,
-                totalNeto: totalNeto,
-                countVigentes: countVigentes,
-                countCanceladas: countCanceladas,
-                montoCancelado: montoCancelado
+                efectivo: resumen.efectivo,
+                tarjeta: resumen.tarjeta,
+                transferencia: resumen.transferencia,
+                totalNeto: resumen.totalCobradoHoy,
+                countVigentes: resumen.countVigentes,
+                countCanceladas: resumen.countCanceladas,
+                montoCancelado: resumen.montoCancelado
             };
 
             document.getElementById('cierreSucursalNombre').textContent = sucursalActiva.nombre;
             document.getElementById('cierreFechaHoy').textContent = new Date().toLocaleDateString('es-MX');
             document.getElementById('cierreUsuario').textContent = cierreCalculadoTemporal.usuario;
-            document.getElementById('cierreMontoEfectivo').textContent = `$${efec.toFixed(2)}`;
-            document.getElementById('cierreMontoTarjeta').textContent = `$${tarj.toFixed(2)}`;
-            document.getElementById('cierreMontoTransferencia').textContent = `$${transf.toFixed(2)}`;
-            document.getElementById('cierreMontoTotalNeto').textContent = `$${totalNeto.toFixed(2)}`;
+            document.getElementById('cierreMontoEfectivo').textContent = `$${resumen.efectivo.toFixed(2)}`;
+            document.getElementById('cierreMontoTarjeta').textContent = `$${resumen.tarjeta.toFixed(2)}`;
+            document.getElementById('cierreMontoTransferencia').textContent = `$${resumen.transferencia.toFixed(2)}`;
+            document.getElementById('cierreMontoTotalNeto').textContent = `$${resumen.totalCobradoHoy.toFixed(2)}`;
 
-            document.getElementById('cierreCountVentas').textContent = countVigentes;
-            document.getElementById('cierreCountCanceladas').textContent = countCanceladas;
-            document.getElementById('cierreMontoCancelado').textContent = `$${montoCancelado.toFixed(2)}`;
+            document.getElementById('cierreCountVentas').textContent = resumen.countVigentes;
+            document.getElementById('cierreCountCanceladas').textContent = resumen.countCanceladas;
+            document.getElementById('cierreMontoCancelado').textContent = `$${resumen.montoCancelado.toFixed(2)}`;
 
             document.getElementById('modalCierreCaja').classList.remove('hidden');
         }
