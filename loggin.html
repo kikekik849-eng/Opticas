@@ -87,60 +87,73 @@
         </header>
 
         <div class="flex-grow flex flex-col md:flex-row max-w-7xl w-full mx-auto overflow-hidden">
-            <!-- SIDEBAR -->
+            <!-- BARRA LATERAL UNIFICADA (ORDEN 1 AL 13) -->
             <aside id="sidebar" onmouseenter="expandSidebar()" onmouseleave="startSidebarTimer()" class="w-full md:w-16 transition-all duration-300 ease-in-out bg-white border-r border-betesda-lightgreen p-3 space-y-2 shrink-0 no-print overflow-y-auto">
                 <div class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider px-2 mb-2 whitespace-nowrap">Navegación</div>
+                <!-- 1. Registro de productos -->
                 <a href="index.html" data-module="index.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-barcode text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Registro de Producto</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">1. Registro de Productos</span>
                 </a>
-                <a href="inventario.html" data-module="inventario.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-file-invoice-dollar text-betesda-gold text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Registro de Factura</span>
-                </a>
-                <a href="ventas.html" data-module="ventas.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-cash-register text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Punto de Venta / RX</span>
-                </a>
-                <a href="taller.html" data-module="taller.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-hammer text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Módulo de Taller</span>
-                </a>
-                <a href="etiquetado.html" data-module="etiquetado.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-tags text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Etiquetado Rápido</span>
-                </a>
-                <a href="existencias.html" data-module="existencias.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-boxes-stacked text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Existencias / Inventario</span>
-                </a>
-                <a href="entrada_directa.html" data-module="entrada_directa.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-sliders text-betesda-gold text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Entrada / Ajustes</span>
-                </a>
+                <!-- 2. Catálogo micas -->
                 <a href="catalogo_micas.html" data-module="catalogo_micas.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-glasses text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Catálogo de Micas</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">2. Catálogo Micas</span>
                 </a>
+                <!-- 3. Gestión de servicios -->
                 <a href="servicios.html" data-module="servicios.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-screwdriver-wrench text-betesda-gold text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Gestión de Servicios</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">3. Gestión de Servicios</span>
                 </a>
-                <a href="loggin.html" data-module="loggin.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition bg-betesda-lightgreen/60 text-betesda-darkgreen border-2 border-betesda-green whitespace-nowrap">
-                    <i class="fa-solid fa-users-gear text-betesda-gold text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Gestión de Usuarios</span>
+                <!-- 4. Registro de facturas -->
+                <a href="inventario.html" data-module="inventario.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-file-invoice-dollar text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">4. Registro de Facturas</span>
                 </a>
+                <!-- 5. Etiquetado rápido -->
+                <a href="etiquetado.html" data-module="etiquetado.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-tags text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">5. Etiquetado Rápido</span>
+                </a>
+                <!-- 6. Existencia/inventario -->
+                <a href="existencias.html" data-module="existencias.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-boxes-stacked text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">6. Existencia / Inventario</span>
+                </a>
+                <!-- 7. Entrada/ ajuste -->
+                <a href="entrada_directa.html" data-module="entrada_directa.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-sliders text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">7. Entrada / Ajuste</span>
+                </a>
+                <!-- 8. Punto de venta -->
+                <a href="ventas.html" data-module="ventas.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-cash-register text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">8. Punto de Venta</span>
+                </a>
+                <!-- 9. Módulo taller -->
+                <a href="taller.html" data-module="taller.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-hammer text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">9. Módulo Taller</span>
+                </a>
+                <!-- 10. Gestión de sucursales -->
                 <a href="sucursales.html" data-module="sucursales.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-store text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Gestión de Sucursales</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">10. Gestión de Sucursales</span>
                 </a>
+                <!-- 11. Rutas y traslado -->
                 <a href="rutas.html" data-module="rutas.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-route text-betesda-gold text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Rutas y Traslados</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">11. Rutas y Traslado</span>
                 </a>
+                <!-- 12. Historial auditoría -->
                 <a href="historial.html" data-module="historial.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-clock-rotate-left text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Historial / Auditoría</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">12. Historial Auditoría</span>
+                </a>
+                <!-- 13. Gestión de usuarios -->
+                <a href="loggin.html" data-module="loggin.html" class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-xs font-bold transition bg-betesda-lightgreen/60 text-betesda-darkgreen border-2 border-betesda-green whitespace-nowrap">
+                    <i class="fa-solid fa-users-gear text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">13. Gestión de Usuarios</span>
                 </a>
             </aside>
 
@@ -193,18 +206,18 @@
                                 </div>
                                 <div id="modulosCheckboxes" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                                     <label class="flex items-center gap-2"><input type="checkbox" value="index.html" class="accent-betesda-green"> Registro Producto</label>
+                                    <label class="flex items-center gap-2"><input type="checkbox" value="catalogo_micas.html" class="accent-betesda-green"> Catálogo Micas</label>
+                                    <label class="flex items-center gap-2"><input type="checkbox" value="servicios.html" class="accent-betesda-green"> Servicios</label>
                                     <label class="flex items-center gap-2"><input type="checkbox" value="inventario.html" class="accent-betesda-green"> Registro Factura</label>
-                                    <label class="flex items-center gap-2"><input type="checkbox" value="ventas.html" class="accent-betesda-green"> Punto de Venta / RX</label>
-                                    <label class="flex items-center gap-2"><input type="checkbox" value="taller.html" class="accent-betesda-green"> Módulo de Taller</label>
                                     <label class="flex items-center gap-2"><input type="checkbox" value="etiquetado.html" class="accent-betesda-green"> Etiquetado Rápido</label>
                                     <label class="flex items-center gap-2"><input type="checkbox" value="existencias.html" class="accent-betesda-green"> Existencias</label>
                                     <label class="flex items-center gap-2"><input type="checkbox" value="entrada_directa.html" class="accent-betesda-green"> Entrada / Ajustes</label>
-                                    <label class="flex items-center gap-2"><input type="checkbox" value="catalogo_micas.html" class="accent-betesda-green"> Catálogo Micas</label>
-                                    <label class="flex items-center gap-2"><input type="checkbox" value="servicios.html" class="accent-betesda-green"> Servicios</label>
-                                    <label class="flex items-center gap-2"><input type="checkbox" value="loggin.html" class="accent-betesda-green"> Gestión Usuarios</label>
+                                    <label class="flex items-center gap-2"><input type="checkbox" value="ventas.html" class="accent-betesda-green"> Punto de Venta</label>
+                                    <label class="flex items-center gap-2"><input type="checkbox" value="taller.html" class="accent-betesda-green"> Módulo Taller</label>
                                     <label class="flex items-center gap-2"><input type="checkbox" value="sucursales.html" class="accent-betesda-green"> Gestión Sucursales</label>
-                                    <label class="flex items-center gap-2"><input type="checkbox" value="rutas.html" class="accent-betesda-green"> Rutas y Traslados</label>
+                                    <label class="flex items-center gap-2"><input type="checkbox" value="rutas.html" class="accent-betesda-green"> Rutas y Traslado</label>
                                     <label class="flex items-center gap-2"><input type="checkbox" value="historial.html" class="accent-betesda-green"> Historial / Auditoría</label>
+                                    <label class="flex items-center gap-2"><input type="checkbox" value="loggin.html" class="accent-betesda-green"> Gestión Usuarios</label>
                                 </div>
                             </div>
 
@@ -267,18 +280,18 @@
 
         const MODULOS_SISTEMA = [
             'index.html',
+            'catalogo_micas.html',
+            'servicios.html',
             'inventario.html',
-            'ventas.html',
-            'taller.html',
             'etiquetado.html',
             'existencias.html',
             'entrada_directa.html',
-            'catalogo_micas.html',
-            'servicios.html',
-            'loggin.html',
+            'ventas.html',
+            'taller.html',
             'sucursales.html',
             'rutas.html',
-            'historial.html'
+            'historial.html',
+            'loggin.html'
         ];
 
         let defaultAdmin = { 
@@ -557,10 +570,11 @@
                     }
                 }
                 
-                const currentPage = window.location.pathname.split('/').pop() || 'index.html';
-                if (currentUser.user !== 'Admin' && currentUser.modulos && !currentUser.modulos.includes(currentPage)) {
-                    alert("Acceso denegado: No tienes permisos para acceder a este módulo.");
-                    window.location.href = currentUser.modulos[0] || 'index.html';
+                const currentPage = window.location.pathname.split('/').pop() || 'loggin.html';
+                const permitidos = Array.isArray(currentUser?.modulos) ? currentUser.modulos : [];
+
+                if (permitidos.length > 0 && !permitidos.includes(currentPage)) {
+                    window.location.href = permitidos[0];
                     return;
                 }
 
@@ -588,10 +602,10 @@
 
         function aplicarPermisosMenu() {
             const sidebarLinks = document.querySelectorAll('#sidebar a[data-module]');
-            const esAdmin = esUsuarioAdministrador(currentUser) || esAdminGeneral(currentUser);
+            const permitidos = Array.isArray(currentUser?.modulos) ? currentUser.modulos : [];
             sidebarLinks.forEach(link => {
                 const moduleName = link.getAttribute('data-module');
-                if (esAdmin || (currentUser.modulos && currentUser.modulos.includes(moduleName))) {
+                if (permitidos.includes(moduleName)) {
                     link.style.display = '';
                 } else {
                     link.style.display = 'none';
