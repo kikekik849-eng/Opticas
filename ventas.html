@@ -156,60 +156,73 @@
         </header>
 
         <div class="flex-grow flex flex-col md:flex-row max-w-[1600px] w-full mx-auto lg:overflow-hidden">
-            <!-- BARRA LATERAL -->
+            <!-- BARRA LATERAL UNIFICADA (ORDEN 1 AL 13) -->
             <aside id="sidebar" onmouseenter="expandSidebar()" onmouseleave="startSidebarTimer()" class="w-full md:w-16 transition-all duration-300 ease-in-out bg-white border-r border-betesda-lightgreen p-3 space-y-2 shrink-0 overflow-y-auto no-print z-30">
                 <div class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider px-2 mb-2 whitespace-nowrap">Navegación</div>
+                <!-- 1. Registro de productos -->
                 <a href="index.html" data-module="index.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-barcode text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Registro de Producto</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">1. Registro de Productos</span>
                 </a>
-                <a href="inventario.html" data-module="inventario.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-file-invoice-dollar text-betesda-gold text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Registro de Factura</span>
-                </a>
-                <a href="ventas.html" data-module="ventas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition bg-betesda-lightgreen/60 text-betesda-darkgreen border-2 border-betesda-green whitespace-nowrap">
-                    <i class="fa-solid fa-cash-register text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Punto de Venta / RX</span>
-                </a>
-                <a href="taller.html" data-module="taller.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-hammer text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Módulo de Taller</span>
-                </a>
-                <a href="etiquetado.html" data-module="etiquetado.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-tags text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Etiquetado Rápido</span>
-                </a>
-                <a href="existencias.html" data-module="existencias.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-boxes-stacked text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Existencias / Inventario</span>
-                </a>
-                <a href="entrada_directa.html" data-module="entrada_directa.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-sliders text-betesda-gold text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Entrada / Ajustes</span>
-                </a>
+                <!-- 2. Catálogo micas -->
                 <a href="catalogo_micas.html" data-module="catalogo_micas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-glasses text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Catálogo de Micas</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">2. Catálogo Micas</span>
                 </a>
+                <!-- 3. Gestión de servicios -->
                 <a href="servicios.html" data-module="servicios.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-screwdriver-wrench text-betesda-gold text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Gestión de Servicios</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">3. Gestión de Servicios</span>
                 </a>
-                <a href="loggin.html" data-module="loggin.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
-                    <i class="fa-solid fa-users-gear text-betesda-gold text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Gestión de Usuarios</span>
+                <!-- 4. Registro de facturas -->
+                <a href="inventario.html" data-module="inventario.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-file-invoice-dollar text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">4. Registro de Facturas</span>
                 </a>
+                <!-- 5. Etiquetado rápido -->
+                <a href="etiquetado.html" data-module="etiquetado.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-tags text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">5. Etiquetado Rápido</span>
+                </a>
+                <!-- 6. Existencia/inventario -->
+                <a href="existencias.html" data-module="existencias.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-boxes-stacked text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">6. Existencia / Inventario</span>
+                </a>
+                <!-- 7. Entrada/ ajuste -->
+                <a href="entrada_directa.html" data-module="entrada_directa.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-sliders text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">7. Entrada / Ajuste</span>
+                </a>
+                <!-- 8. Punto de venta -->
+                <a href="ventas.html" data-module="ventas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition bg-betesda-lightgreen/60 text-betesda-darkgreen border-2 border-betesda-green whitespace-nowrap">
+                    <i class="fa-solid fa-cash-register text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">8. Punto de Venta</span>
+                </a>
+                <!-- 9. Módulo taller -->
+                <a href="taller.html" data-module="taller.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-hammer text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">9. Módulo Taller</span>
+                </a>
+                <!-- 10. Gestión de sucursales -->
                 <a href="sucursales.html" data-module="sucursales.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-store text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Gestión de Sucursales</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">10. Gestión de Sucursales</span>
                 </a>
+                <!-- 11. Rutas y traslado -->
                 <a href="rutas.html" data-module="rutas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-route text-betesda-gold text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Rutas y Traslados</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">11. Rutas y Traslado</span>
                 </a>
+                <!-- 12. Historial auditoría -->
                 <a href="historial.html" data-module="historial.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-clock-rotate-left text-betesda-green text-base w-5 text-center shrink-0"></i> 
-                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">Historial / Auditoría</span>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">12. Historial Auditoría</span>
+                </a>
+                <!-- 13. Gestión de usuarios -->
+                <a href="loggin.html" data-module="loggin.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-users-gear text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">13. Gestión de Usuarios</span>
                 </a>
             </aside>
 
@@ -813,18 +826,18 @@
 
         const MODULOS_SISTEMA = [
             'index.html',
+            'catalogo_micas.html',
+            'servicios.html',
             'inventario.html',
-            'ventas.html',
-            'taller.html',
             'etiquetado.html',
             'existencias.html',
             'entrada_directa.html',
-            'catalogo_micas.html',
-            'servicios.html',
-            'loggin.html',
+            'ventas.html',
+            'taller.html',
             'sucursales.html',
             'rutas.html',
-            'historial.html'
+            'historial.html',
+            'loggin.html'
         ];
 
         function esUsuarioAdministrador(userObj) {
@@ -1049,6 +1062,7 @@
         }
 
         function collapseSidebar() {
+            clearTimeout(sidebarTimer);
             const sidebar = document.getElementById('sidebar');
             if (!sidebar) return;
             sidebar.classList.remove('md:w-64');
@@ -1070,10 +1084,11 @@
                     }
                 }
 
-                const currentPage = window.location.pathname.split('/').pop() || 'index.html';
-                if (!esUsuarioAdministrador(currentUser) && currentUser.modulos && !currentUser.modulos.includes(currentPage)) {
-                    alert("Acceso denegado: No tienes permisos para acceder a este módulo.");
-                    window.location.href = currentUser.modulos[0] || 'index.html';
+                const currentPage = window.location.pathname.split('/').pop() || 'ventas.html';
+                const permitidos = Array.isArray(currentUser?.modulos) ? currentUser.modulos : [];
+
+                if (permitidos.length > 0 && !permitidos.includes(currentPage)) {
+                    window.location.href = permitidos[0];
                     return;
                 }
 
@@ -1101,10 +1116,10 @@
 
         function aplicarPermisosMenu() {
             const sidebarLinks = document.querySelectorAll('#sidebar a[data-module]');
-            const esAdmin = esUsuarioAdministrador(currentUser);
+            const permitidos = Array.isArray(currentUser?.modulos) ? currentUser.modulos : [];
             sidebarLinks.forEach(link => {
                 const moduleName = link.getAttribute('data-module');
-                if (esAdmin || (currentUser.modulos && currentUser.modulos.includes(moduleName))) {
+                if (permitidos.includes(moduleName)) {
                     link.style.display = '';
                 } else {
                     link.style.display = 'none';
@@ -1172,17 +1187,15 @@
         }
 
         function cancelarVenta() {
-            if (confirm("¿Estás seguro de cancelar la venta actual? El número de nota no se consumirá.")) {
-                carrito = [];
-                productoSeleccionadoTemporal = null;
-                document.getElementById('pacienteNombre').value = '';
-                document.getElementById('pacienteEdad').value = '';
-                document.getElementById('pacienteTelefono').value = '';
-                document.getElementById('pacienteDireccion').value = '';
-                renderCarrito();
-                setCamposActivos(false);
-                showToast("Venta cancelada. El número de nota se mantiene.", "info");
-            }
+            carrito = [];
+            productoSeleccionadoTemporal = null;
+            document.getElementById('pacienteNombre').value = '';
+            document.getElementById('pacienteEdad').value = '';
+            document.getElementById('pacienteTelefono').value = '';
+            document.getElementById('pacienteDireccion').value = '';
+            renderCarrito();
+            setCamposActivos(false);
+            showToast("Venta cancelada. El número de nota se mantiene.", "info");
         }
 
         function obtenerExistenciaActual(productoId, marca, modelo) {
@@ -1870,7 +1883,7 @@
             const fechaEntrega = document.getElementById('inputFechaEntrega').value;
 
             if ((tieneMica || tipoCobro === 'Anticipo') && !fechaEntrega) {
-                alert("Por favor selecciona una fecha estimada de entrega.");
+                showToast("Selecciona una fecha estimada de entrega.", "error");
                 return;
             }
 
@@ -1880,7 +1893,7 @@
             if (tipoCobro === 'Anticipo') {
                 montoCobradoAhora = parseFloat(document.getElementById('inputMontoAnticipo').value) || 0;
                 if (montoCobradoAhora <= 0 || montoCobradoAhora > totalCalculadoVentaActual) {
-                    alert("Por favor ingresa un monto de anticipo válido.");
+                    showToast("Ingresa un monto de anticipo válido.", "error");
                     return;
                 }
                 saldoPendiente = Math.max(0, Math.round((totalCalculadoVentaActual - montoCobradoAhora) * 100) / 100);
@@ -1890,7 +1903,7 @@
             if (metodoPago === 'Efectivo') {
                 const recibido = parseFloat(document.getElementById('inputMontoRecibido').value) || 0;
                 if (Math.round(recibido * 100) < Math.round(montoCobradoAhora * 100)) {
-                    alert("El monto recibido en efectivo es menor al importe a cobrar.");
+                    showToast("El monto recibido en efectivo es menor al importe a cobrar.", "error");
                     return;
                 }
             }
@@ -2286,13 +2299,13 @@
         function consultarNotaParaCancelar() {
             const notaInput = document.getElementById('inputNotaACancelar').value.trim().toUpperCase();
             if (!notaInput) {
-                alert("Por favor ingresa el número de nota.");
+                showToast("Ingresa el número de nota.", "error");
                 return;
             }
 
             const venta = ventasRealizadasDB.find(v => v.nota.toUpperCase() === notaInput && perteneceASucursalActiva(v));
             if (!venta) {
-                alert(`No se encontró ninguna venta con ese número de nota en ${sucursalActiva.nombre}.`);
+                showToast(`No se encontró venta con esa nota en ${sucursalActiva.nombre}.`, "error");
                 document.getElementById('seccionInfoNotaCancelacion').classList.add('hidden');
                 document.getElementById('seccionDatosBancariosDevolucion').classList.add('hidden');
                 document.getElementById('seccionMotivoCancelacion').classList.add('hidden');
@@ -2301,13 +2314,13 @@
             }
 
             if (venta.cancelada) {
-                alert("Esta nota ya se encuentra cancelada previamente.");
+                showToast("Esta nota ya se encuentra cancelada previamente.", "error");
                 return;
             }
 
             const hoyStr = new Date().toISOString().split('T')[0];
             if (venta.fecha !== hoyStr) {
-                alert("Error: Únicamente se pueden cancelar notas emitidas el mismo día.");
+                showToast("Solo se pueden cancelar notas emitidas el mismo día.", "error");
                 return;
             }
 
@@ -2346,7 +2359,7 @@
             const motivo = document.getElementById('inputMotivoCancelacion').value.trim();
 
             if (!motivo) {
-                alert("Por favor ingresa el motivo de la cancelación.");
+                showToast("Ingresa el motivo de la cancelación.", "error");
                 return;
             }
 
@@ -2363,7 +2376,7 @@
                 const titular = document.getElementById('inputTitularDevolucion').value.trim();
 
                 if (!banco || !clabe || !titular) {
-                    alert("Al ser un pago por Tarjeta o Transferencia, es obligatorio capturar el Banco, Cuenta/CLABE y el Titular para generar la solicitud de devolución.");
+                    showToast("Captura Banco, Cuenta/CLABE y Titular para la devolución.", "error");
                     return;
                 }
                 datosBancariosDevolucion = { banco, clabe, titular };
@@ -3023,7 +3036,7 @@
 
             const abonar = parseFloat(document.getElementById('inputMontoNuevoAbono').value) || 0;
             if (abonar <= 0) {
-                alert("Ingresa un monto de abono válido mayor a 0.");
+                showToast("Ingresa un monto de abono válido mayor a 0.", "error");
                 return;
             }
 
@@ -3031,7 +3044,7 @@
             const pendienteCents = Math.round(ventaAbonandoTemporal.saldoPendiente * 100);
 
             if (abonoCents > pendienteCents) {
-                alert("El abono no puede ser mayor al saldo pendiente actual.");
+                showToast("El abono no puede ser mayor al saldo pendiente actual.", "error");
                 return;
             }
 
@@ -3039,7 +3052,7 @@
             if (metodo === 'Efectivo') {
                 const recibido = parseFloat(document.getElementById('inputEfectivoAbono').value) || 0;
                 if (Math.round(recibido * 100) < abonoCents) {
-                    alert("El efectivo recibido es menor al abono ingresado.");
+                    showToast("El efectivo recibido es menor al abono ingresado.", "error");
                     return;
                 }
             }
