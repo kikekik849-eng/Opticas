@@ -28,6 +28,16 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
+
+        /* Quitar flechitas/manejadores en campos numéricos */
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
         
         /* 1. Estilos exclusivos para tickets térmicos (80mm) */
         @media print {
@@ -35,39 +45,56 @@
                 size: 80mm auto;
                 margin: 0mm;
             }
-            body:not(.is-printing-carta), body:not(.is-printing-carta) html {
-                width: 80mm;
+            html:has(body:not(.is-printing-carta)),
+            body:not(.is-printing-carta) {
+                width: 80mm !important;
                 height: auto !important;
+                min-height: 0 !important;
+                max-height: none !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 overflow: visible !important;
+                background: #fff !important;
             }
-            body:not(.is-printing-carta) * { visibility: hidden; }
-            #printArea:not(.print-format-carta), #printArea:not(.print-format-carta) * { visibility: visible; }
+            body:not(.is-printing-carta) #loginScreen,
+            body:not(.is-printing-carta) #appContainer,
+            body:not(.is-printing-carta) #modalConfirmarEntrega,
+            body:not(.is-printing-carta) #modalCierreCaja,
+            body:not(.is-printing-carta) #modalDioptrias,
+            body:not(.is-printing-carta) #modalPago,
+            body:not(.is-printing-carta) #modalNuevoAbono,
+            body:not(.is-printing-carta) #modalCancelarNota,
+            body:not(.is-printing-carta) #modalDetalleVenta,
+            body:not(.is-printing-carta) #modalVistaPreviaOrdenLab,
+            body:not(.is-printing-carta) #toast,
+            body:not(.is-printing-carta) .no-print {
+                display: none !important;
+            }
             #printArea:not(.print-format-carta) { 
                 display: block !important; 
-                position: absolute !important; 
-                left: 0 !important; 
-                top: 0 !important; 
+                position: relative !important;
+                top: 0 !important;
+                left: 0 !important;
                 width: 76mm !important; 
                 max-width: 76mm !important;
                 height: auto !important;
+                min-height: 0 !important;
                 max-height: none !important;
                 margin: 0 auto !important;
                 padding: 2mm !important; 
-                background: white !important; 
+                background: #fff !important; 
                 overflow: visible !important;
             }
             .ticket-page-break {
                 page-break-before: always !important;
                 break-before: page !important;
                 display: block !important;
-                height: 0 !important;
+                width: 100% !important;
+                height: 1px !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 border: none !important;
             }
-            .no-print { display: none !important; }
         }
 
         /* 2. CONFIGURACIÓN EXCLUSIVA PARA EL FORMATO CARTA (OFICIO DE DEVOLUCIÓN) */
@@ -76,24 +103,30 @@
                 size: letter portrait;
                 margin: 15mm 20mm 15mm 20mm;
             }
-            body.is-printing-carta, 
-            body.is-printing-carta * { 
-                visibility: hidden !important; 
-            }
-            #printArea.print-format-carta, 
-            #printArea.print-format-carta * { 
-                visibility: visible !important; 
+            body.is-printing-carta #loginScreen,
+            body.is-printing-carta #appContainer,
+            body.is-printing-carta #modalConfirmarEntrega,
+            body.is-printing-carta #modalCierreCaja,
+            body.is-printing-carta #modalDioptrias,
+            body.is-printing-carta #modalPago,
+            body.is-printing-carta #modalNuevoAbono,
+            body.is-printing-carta #modalCancelarNota,
+            body.is-printing-carta #modalDetalleVenta,
+            body.is-printing-carta #modalVistaPreviaOrdenLab,
+            body.is-printing-carta #toast,
+            body.is-printing-carta .no-print {
+                display: none !important;
             }
             #printArea.print-format-carta {
                 display: block !important;
-                position: absolute !important;
+                position: relative !important;
                 left: 0 !important;
                 top: 0 !important;
                 width: 100% !important;
-                height: 100% !important;
+                height: auto !important;
                 margin: 0 !important;
                 padding: 0 !important;
-                background: white !important;
+                background: #fff !important;
                 page: carta-page;
             }
         }
@@ -159,67 +192,54 @@
             <!-- BARRA LATERAL UNIFICADA (ORDEN 1 AL 13) -->
             <aside id="sidebar" onmouseenter="expandSidebar()" onmouseleave="startSidebarTimer()" class="w-full md:w-16 transition-all duration-300 ease-in-out bg-white border-r border-betesda-lightgreen p-3 space-y-2 shrink-0 overflow-y-auto no-print z-30">
                 <div class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider px-2 mb-2 whitespace-nowrap">Navegación</div>
-                <!-- 1. Registro de productos -->
                 <a href="index.html" data-module="index.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-barcode text-betesda-green text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">1. Registro de Productos</span>
                 </a>
-                <!-- 2. Catálogo micas -->
                 <a href="catalogo_micas.html" data-module="catalogo_micas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-glasses text-betesda-green text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">2. Catálogo Micas</span>
                 </a>
-                <!-- 3. Gestión de servicios -->
                 <a href="servicios.html" data-module="servicios.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-screwdriver-wrench text-betesda-gold text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">3. Gestión de Servicios</span>
                 </a>
-                <!-- 4. Registro de facturas -->
                 <a href="inventario.html" data-module="inventario.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-file-invoice-dollar text-betesda-gold text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">4. Registro de Facturas</span>
                 </a>
-                <!-- 5. Etiquetado rápido -->
                 <a href="etiquetado.html" data-module="etiquetado.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-tags text-betesda-green text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">5. Etiquetado Rápido</span>
                 </a>
-                <!-- 6. Existencia/inventario -->
                 <a href="existencias.html" data-module="existencias.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-boxes-stacked text-betesda-green text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">6. Existencia / Inventario</span>
                 </a>
-                <!-- 7. Entrada/ ajuste -->
                 <a href="entrada_directa.html" data-module="entrada_directa.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-sliders text-betesda-gold text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">7. Entrada / Ajuste</span>
                 </a>
-                <!-- 8. Punto de venta -->
                 <a href="ventas.html" data-module="ventas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition bg-betesda-lightgreen/60 text-betesda-darkgreen border-2 border-betesda-green whitespace-nowrap">
                     <i class="fa-solid fa-cash-register text-betesda-green text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">8. Punto de Venta</span>
                 </a>
-                <!-- 9. Módulo taller -->
                 <a href="taller.html" data-module="taller.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-hammer text-betesda-green text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">9. Módulo Taller</span>
                 </a>
-                <!-- 10. Gestión de sucursales -->
                 <a href="sucursales.html" data-module="sucursales.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-store text-betesda-green text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">10. Gestión de Sucursales</span>
                 </a>
-                <!-- 11. Rutas y traslado -->
                 <a href="rutas.html" data-module="rutas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-route text-betesda-gold text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">11. Rutas y Traslado</span>
                 </a>
-                <!-- 12. Historial auditoría -->
                 <a href="historial.html" data-module="historial.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-clock-rotate-left text-betesda-green text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">12. Historial Auditoría</span>
                 </a>
-                <!-- 13. Gestión de usuarios -->
                 <a href="loggin.html" data-module="loggin.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
                     <i class="fa-solid fa-users-gear text-betesda-gold text-base w-5 text-center shrink-0"></i> 
                     <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">13. Gestión de Usuarios</span>
@@ -283,7 +303,7 @@
                                 <div id="resultadosDropdown" class="absolute z-20 left-0 right-0 top-11 bg-white border border-betesda-lightgreen rounded-2xl shadow-xl max-h-60 overflow-y-auto hidden"></div>
                             </div>
                             <div class="flex gap-2 w-full sm:w-auto">
-                                <input type="number" id="cantidadItem" value="1" min="1" disabled class="w-16 bg-slate-100 border-2 border-betesda-lightgreen rounded-xl p-2 text-xs font-bold text-center disabled:opacity-60">
+                                <input type="number" id="cantidadItem" value="1" min="1" inputmode="numeric" onmousedown="seleccionarInputAlClic(event, this)" onfocus="this.select()" disabled class="w-16 bg-slate-100 border-2 border-betesda-lightgreen rounded-xl p-2 text-xs font-bold text-center disabled:opacity-60">
                                 <button id="btnAgregar" disabled onclick="agregarSeleccionadoManual()" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold px-4 py-2 rounded-xl text-xs shadow transition flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed">
                                     <i class="fa-solid fa-plus text-betesda-yellow"></i> Agregar
                                 </button>
@@ -309,12 +329,34 @@
                             </table>
                         </div>
 
-                        <!-- TOTALES Y BOTONES -->
-                        <div class="bg-betesda-softgreen p-4 rounded-2xl border border-betesda-lightgreen flex flex-col sm:flex-row justify-between items-center gap-4">
-                            <div class="flex flex-wrap gap-4 text-xs font-bold text-betesda-darkgreen">
+                        <!-- TOTALES, DESCUENTO GLOBAL Y BOTONES -->
+                        <div class="bg-betesda-softgreen p-4 rounded-2xl border border-betesda-lightgreen flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4">
+                            <div class="space-y-1.5 text-xs font-bold text-betesda-darkgreen">
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <span id="lblSubtotalVenta" class="text-slate-600 font-semibold">Subtotal: $0.00</span>
+                                    <div class="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border border-betesda-lightgreen">
+                                        <label for="descuentoGlobalInput" class="text-[10px] font-extrabold text-betesda-green uppercase whitespace-nowrap">Desc. Total %:</label>
+                                        <input
+                                            type="number"
+                                            id="descuentoGlobalInput"
+                                            min="0"
+                                            max="100"
+                                            step="any"
+                                            inputmode="decimal"
+                                            value="0"
+                                            disabled
+                                            onmousedown="seleccionarInputAlClic(event, this)"
+                                            onfocus="this.select()"
+                                            oninput="actualizarDescuentoGlobal(this.value)"
+                                            onchange="normalizarDescuentoGlobalBlur(this)"
+                                            class="w-14 bg-slate-50 border border-betesda-lightgreen rounded-lg px-1.5 py-0.5 text-xs text-center font-mono font-extrabold text-betesda-darkgreen outline-none focus:border-betesda-green disabled:opacity-60"
+                                        >
+                                    </div>
+                                    <span id="lblMontoDescGlobal" class="text-[11px] text-rose-600 font-mono hidden">(-$0.00)</span>
+                                </div>
                                 <div class="text-sm">Total a Pagar: <span id="lblTotal" class="font-mono text-lg text-betesda-green">$0.00</span></div>
                             </div>
-                            <div class="flex gap-2 w-full sm:w-auto">
+                            <div class="flex gap-2 w-full sm:w-auto justify-end">
                                 <button id="btnCancelar" disabled onclick="cancelarVenta()" class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-2 rounded-xl text-xs shadow transition flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed">
                                     <i class="fa-solid fa-ban"></i> Cancelar
                                 </button>
@@ -434,7 +476,6 @@
                 </div>
             </div>
 
-            <!-- DESGLOSE DE PAGOS -->
             <div class="space-y-2 text-xs font-mono">
                 <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-200 flex justify-between items-center">
                     <span class="font-bold text-emerald-900 uppercase"><i class="fa-solid fa-money-bill-wave text-emerald-600"></i> Efectivo:</span>
@@ -455,7 +496,6 @@
                 </div>
             </div>
 
-            <!-- RESUMEN DE MOVIMIENTOS -->
             <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-xs space-y-1">
                 <div class="flex justify-between"><span>Ventas Emitidas Vigentes:</span> <strong id="cierreCountVentas" class="text-betesda-darkgreen">0</strong></div>
                 <div class="flex justify-between text-rose-600 font-semibold"><span>Notas Canceladas Hoy:</span> <strong id="cierreCountCanceladas">0</strong></div>
@@ -680,17 +720,17 @@
         </div>
     </div>
 
-    <!-- MODAL CANCELAR NOTA -->
+    <!-- MODAL CANCELAR NOTA / RECTIFICAR DEVOLUCIÓN -->
     <div id="modalCancelarNota" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl shadow-2xl border-4 border-rose-500 p-6 w-full max-w-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b border-rose-100 pb-2">
                 <h3 class="text-base font-bold text-rose-700 uppercase flex items-center gap-2">
-                    <i class="fa-solid fa-ban text-rose-500"></i> Cancelar Nota de Venta
+                    <i class="fa-solid fa-ban text-rose-500"></i> Cancelar Nota / Rectificar Devolución
                 </h3>
                 <button onclick="cerrarModalCancelarNota()" class="text-slate-400 hover:text-slate-600 font-bold text-lg"><i class="fa-solid fa-xmark"></i></button>
             </div>
             
-            <p class="text-xs text-slate-600">Ingresa el número de nota de hoy en esta sucursal para visualizar su información antes de confirmar la cancelación.</p>
+            <p class="text-xs text-slate-600">Ingresa el número de nota de hoy en esta sucursal para visualizar su información antes de confirmar la cancelación, o rectifica los datos bancarios del oficio de devolución.</p>
 
             <div class="space-y-3">
                 <div class="flex gap-2 items-end">
@@ -730,10 +770,14 @@
                             <input type="text" id="inputBancoDevolucion" placeholder="Ej. BBVA-BANCOMER" class="w-full bg-white border border-amber-300 rounded-lg p-2 text-xs uppercase font-medium">
                         </div>
                         <div>
-                            <label class="block text-[10px] font-bold text-slate-700 uppercase">Cuenta o CLABE:</label>
-                            <input type="text" id="inputClabeDevolucion" placeholder="Número de cuenta o CLABE" class="w-full bg-white border border-amber-300 rounded-lg p-2 text-xs uppercase font-mono">
+                            <label class="block text-[10px] font-bold text-slate-700 uppercase">Número de Cuenta:</label>
+                            <input type="text" id="inputCuentaDevolucion" placeholder="Número de cuenta" class="w-full bg-white border border-amber-300 rounded-lg p-2 text-xs uppercase font-mono">
                         </div>
-                        <div class="sm:col-span-2">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-700 uppercase">CLABE Interbancaria:</label>
+                            <input type="text" id="inputClabeDevolucion" placeholder="18 dígitos CLABE" class="w-full bg-white border border-amber-300 rounded-lg p-2 text-xs uppercase font-mono">
+                        </div>
+                        <div>
                             <label class="block text-[10px] font-bold text-slate-700 uppercase">Nombre del Titular de la Cuenta:</label>
                             <input type="text" id="inputTitularDevolucion" placeholder="NOMBRE COMPLETO DEL TITULAR" class="w-full bg-white border border-amber-300 rounded-lg p-2 text-xs uppercase font-medium">
                         </div>
@@ -767,8 +811,11 @@
             
             <div id="contenidoDetalleVenta" class="space-y-3 text-xs"></div>
 
-            <div class="flex justify-end gap-2 pt-2">
+            <div class="flex justify-end flex-wrap gap-2 pt-2">
                 <button type="button" onclick="cerrarModalDetalleVenta()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs">Cerrar</button>
+                <button id="btnRectificarCancelacionDesdeDetalle" type="button" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-1.5 hidden">
+                    <i class="fa-solid fa-pen-to-square"></i> Rectificar Devolución
+                </button>
                 <button id="btnReimprimirCancelacionDesdeDetalle" type="button" class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-1.5 hidden">
                     <i class="fa-solid fa-file-contract"></i> Reimprimir Formato Devolución
                 </button>
@@ -916,6 +963,7 @@
         let cierresCajaDB = JSON.parse(localStorage.getItem('opti_betesda_cierres_caja')) || [];
 
         let carrito = [];
+        let descuentoGlobalPorcentaje = 0;
         let productoSeleccionadoTemporal = null;
         let numeroNotaActual = obtenerSiguienteNotaSucursal();
         let totalCalculadoVentaActual = 0;
@@ -923,6 +971,7 @@
         let ventaSeleccionadaLabTemporal = null;
         let cierreCalculadoTemporal = null;
         let notaEntregandoTemporal = null;
+        let notaRectificandoDevolucionTemporal = null;
 
         window.onload = function() {
             let adminFound = usersDB.find(u => u.user === 'Admin');
@@ -1016,6 +1065,9 @@
             localStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
 
             carrito = [];
+            descuentoGlobalPorcentaje = 0;
+            const descGlobalEl = document.getElementById('descuentoGlobalInput');
+            if (descGlobalEl) descGlobalEl.value = '0';
             productoSeleccionadoTemporal = null;
             document.getElementById('busquedaInput').value = '';
             document.getElementById('resultadosDropdown').classList.add('hidden');
@@ -1153,10 +1205,12 @@
         }
 
         function setCamposActivos(activo) {
-            const ids = ['pacienteNombre', 'pacienteEdad', 'pacienteTelefono', 'pacienteDireccion', 'busquedaInput', 'cantidadItem'];
+            const ids = ['pacienteNombre', 'pacienteEdad', 'pacienteTelefono', 'pacienteDireccion', 'busquedaInput', 'cantidadItem', 'descuentoGlobalInput'];
             ids.forEach(id => {
                 const el = document.getElementById(id);
+                if (!el) return;
                 el.disabled = !activo;
+                if (id === 'descuentoGlobalInput') return;
                 if (activo) {
                     el.classList.remove('bg-slate-100');
                     el.classList.add('bg-slate-50');
@@ -1172,12 +1226,15 @@
 
         function iniciarNuevaVenta() {
             carrito = [];
+            descuentoGlobalPorcentaje = 0;
             productoSeleccionadoTemporal = null;
             document.getElementById('pacienteNombre').value = '';
             document.getElementById('pacienteEdad').value = '';
             document.getElementById('pacienteTelefono').value = '';
             document.getElementById('pacienteDireccion').value = '';
             document.getElementById('busquedaInput').value = '';
+            const descGlobalEl = document.getElementById('descuentoGlobalInput');
+            if (descGlobalEl) descGlobalEl.value = '0';
             
             numeroNotaActual = obtenerSiguienteNotaSucursal();
             actualizarDisplayNota();
@@ -1188,11 +1245,14 @@
 
         function cancelarVenta() {
             carrito = [];
+            descuentoGlobalPorcentaje = 0;
             productoSeleccionadoTemporal = null;
             document.getElementById('pacienteNombre').value = '';
             document.getElementById('pacienteEdad').value = '';
             document.getElementById('pacienteTelefono').value = '';
             document.getElementById('pacienteDireccion').value = '';
+            const descGlobalEl = document.getElementById('descuentoGlobalInput');
+            if (descGlobalEl) descGlobalEl.value = '0';
             renderCarrito();
             setCamposActivos(false);
             showToast("Venta cancelada. El número de nota se mantiene.", "info");
@@ -1576,12 +1636,117 @@
             showToast("Concepto agregado a la venta", "success");
         }
 
+        function seleccionarInputAlClic(event, inputEl) {
+            if (!inputEl || inputEl.disabled) return;
+            if (document.activeElement !== inputEl) {
+                event.preventDefault();
+                inputEl.focus();
+                requestAnimationFrame(() => inputEl.select());
+            }
+        }
+
+        function normalizarPorcentajeVenta(valor) {
+            if (valor === '' || valor === null || valor === undefined) return 0;
+            let num = parseFloat(valor);
+            if (Number.isNaN(num) || num < 0) return 0;
+            if (num > 100) return 100;
+            return Math.round(num * 100) / 100;
+        }
+
+        function actualizarTotalesVista() {
+            const lblSubtotal = document.getElementById('lblSubtotalVenta');
+            const lblMontoDescGlobal = document.getElementById('lblMontoDescGlobal');
+            const lblTotal = document.getElementById('lblTotal');
+
+            if (carrito.length === 0) {
+                totalCalculadoVentaActual = 0;
+                if (lblTotal) lblTotal.textContent = '$0.00';
+                if (lblSubtotal) lblSubtotal.textContent = 'Subtotal: $0.00';
+                if (lblMontoDescGlobal) lblMontoDescGlobal.classList.add('hidden');
+                return;
+            }
+
+            const subtotalArticulos = calcularSubtotalArticulosCarrito();
+            const pctGlobal = normalizarPorcentajeVenta(descuentoGlobalPorcentaje);
+            const montoDescGlobal = Math.round((subtotalArticulos * (pctGlobal / 100)) * 100) / 100;
+            const totalGlobal = calcularTotalCarritoConDescuentos();
+            totalCalculadoVentaActual = totalGlobal;
+
+            if (lblSubtotal) {
+                lblSubtotal.textContent = `Subtotal: $${subtotalArticulos.toFixed(2)}`;
+            }
+            if (lblMontoDescGlobal) {
+                if (pctGlobal > 0) {
+                    lblMontoDescGlobal.textContent = `(-$${montoDescGlobal.toFixed(2)})`;
+                    lblMontoDescGlobal.classList.remove('hidden');
+                } else {
+                    lblMontoDescGlobal.classList.add('hidden');
+                }
+            }
+            if (lblTotal) {
+                lblTotal.textContent = `$${totalGlobal.toFixed(2)}`;
+            }
+        }
+
+        function actualizarFilaItemEnVivo(index) {
+            const item = carrito[index];
+            if (!item) return;
+
+            const descPct = item.descuentoPorcentaje || 0;
+            const precioUnitarioBase = parseFloat(item.precio) || 0;
+            const montoDescuentoUnitario = (precioUnitarioBase * descPct) / 100;
+            const precioUnitarioFinal = precioUnitarioBase - montoDescuentoUnitario;
+            const subtotalItem = precioUnitarioFinal * (parseInt(item.cantidad) || 1);
+
+            const precioCell = document.getElementById(`precioUnitarioCell-${index}`);
+            const subtotalCell = document.getElementById(`subtotalItemCell-${index}`);
+
+            if (precioCell) {
+                if (descPct > 0) {
+                    precioCell.innerHTML = `
+                        <div class="font-mono">
+                            <span class="line-through text-slate-400 text-[10px]">$${precioUnitarioBase.toFixed(2)}</span>
+                            <div class="text-betesda-green font-bold">$${precioUnitarioFinal.toFixed(2)}</div>
+                            <span class="text-[9px] text-rose-600 font-semibold">(-$${montoDescuentoUnitario.toFixed(2)})</span>
+                        </div>
+                    `;
+                } else {
+                    precioCell.innerHTML = `<div class="font-mono">$${precioUnitarioBase.toFixed(2)}</div>`;
+                }
+            }
+
+            if (subtotalCell) {
+                subtotalCell.textContent = `$${subtotalItem.toFixed(2)}`;
+            }
+        }
+
         function actualizarDescuentoItem(index, valor) {
-            let desc = parseFloat(valor);
-            if (isNaN(desc) || desc < 0) desc = 0;
-            if (desc > 100) desc = 100;
-            carrito[index].descuentoPorcentaje = desc;
-            renderCarrito();
+            if (!carrito[index]) return;
+            carrito[index].descuentoPorcentaje = normalizarPorcentajeVenta(valor);
+            actualizarFilaItemEnVivo(index);
+            actualizarTotalesVista();
+        }
+
+        function normalizarDescuentoItemBlur(index, inputEl) {
+            if (!carrito[index] || !inputEl) return;
+            const normalizado = normalizarPorcentajeVenta(inputEl.value);
+            carrito[index].descuentoPorcentaje = normalizado;
+            inputEl.value = String(normalizado);
+            actualizarFilaItemEnVivo(index);
+            actualizarTotalesVista();
+        }
+
+        function actualizarDescuentoGlobal(valor) {
+            descuentoGlobalPorcentaje = normalizarPorcentajeVenta(valor);
+            actualizarTotalesVista();
+        }
+
+        function normalizarDescuentoGlobalBlur(inputEl) {
+            if (!inputEl) return;
+            const normalizado = normalizarPorcentajeVenta(inputEl.value);
+            descuentoGlobalPorcentaje = normalizado;
+            inputEl.value = String(normalizado);
+            actualizarTotalesVista();
         }
 
         function eliminarDelCarrito(index) {
@@ -1589,7 +1754,7 @@
             renderCarrito();
         }
 
-        function calcularTotalCarritoConDescuentos() {
+        function calcularSubtotalArticulosCarrito() {
             let subtotalGlobal = 0;
             carrito.forEach(item => {
                 let descPct = item.descuentoPorcentaje || 0;
@@ -1600,14 +1765,22 @@
             return Math.round(subtotalGlobal * 100) / 100;
         }
 
+        function calcularTotalCarritoConDescuentos() {
+            const subtotalArticulos = calcularSubtotalArticulosCarrito();
+            const pctGlobal = normalizarPorcentajeVenta(descuentoGlobalPorcentaje);
+            const montoDescGlobal = Math.round((subtotalArticulos * (pctGlobal / 100)) * 100) / 100;
+            return Math.max(0, Math.round((subtotalArticulos - montoDescGlobal) * 100) / 100);
+        }
+
         function renderCarrito() {
             const tbody = document.getElementById('carritoTableBody');
             if (!tbody) return;
 
+            const descGlobalInput = document.getElementById('descuentoGlobalInput');
+
             if (carrito.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">No hay productos ni servicios agregados a la venta.</td></tr>`;
-                totalCalculadoVentaActual = 0;
-                document.getElementById('lblTotal').textContent = '$0.00';
+                actualizarTotalesVista();
                 return;
             }
 
@@ -1649,11 +1822,11 @@
                             ${rxHtml}
                         </td>
                         <td class="p-2 text-center font-bold">${item.cantidad}</td>
-                        <td class="p-2 text-right">${precioDesglosadoHtml}</td>
+                        <td id="precioUnitarioCell-${index}" class="p-2 text-right">${precioDesglosadoHtml}</td>
                         <td class="p-2 text-center">
-                            <input type="number" min="0" max="100" value="${descPct}" oninput="actualizarDescuentoItem(${index}, this.value)" class="w-14 bg-slate-50 border border-betesda-lightgreen rounded-lg p-1 text-xs text-center font-mono font-bold outline-none focus:border-betesda-green">
+                            <input type="number" min="0" max="100" step="any" inputmode="decimal" value="${descPct}" onmousedown="seleccionarInputAlClic(event, this)" onfocus="this.select()" oninput="actualizarDescuentoItem(${index}, this.value)" onchange="normalizarDescuentoItemBlur(${index}, this)" class="w-14 bg-slate-50 border border-betesda-lightgreen rounded-lg p-1 text-xs text-center font-mono font-bold outline-none focus:border-betesda-green">
                         </td>
-                        <td class="p-2 text-right font-mono font-bold text-betesda-darkgreen">$${subtotalItem.toFixed(2)}</td>
+                        <td id="subtotalItemCell-${index}" class="p-2 text-right font-mono font-bold text-betesda-darkgreen">$${subtotalItem.toFixed(2)}</td>
                         <td class="p-2 text-center">
                             <button onclick="eliminarDelCarrito(${index})" class="text-rose-500 hover:text-rose-700 p-1"><i class="fa-solid fa-trash-can"></i></button>
                         </td>
@@ -1661,10 +1834,10 @@
                 `;
             });
 
-            const totalGlobal = calcularTotalCarritoConDescuentos();
-            totalCalculadoVentaActual = totalGlobal;
-
-            document.getElementById('lblTotal').textContent = `$${totalGlobal.toFixed(2)}`;
+            if (descGlobalInput && document.activeElement !== descGlobalInput) {
+                descGlobalInput.value = String(normalizarPorcentajeVenta(descuentoGlobalPorcentaje));
+            }
+            actualizarTotalesVista();
         }
 
         function prepararCobroVenta() {
@@ -1956,6 +2129,9 @@
             const pTel = document.getElementById('pacienteTelefono').value.trim() || 'N/A';
             const pDir = document.getElementById('pacienteDireccion').value.trim() || 'N/A';
             const vendedorActivo = currentUser ? currentUser.user : 'Admin';
+            const subtotalArticulos = calcularSubtotalArticulosCarrito();
+            const pctGlobal = normalizarPorcentajeVenta(descuentoGlobalPorcentaje);
+            const montoDescGlobal = Math.round((subtotalArticulos * (pctGlobal / 100)) * 100) / 100;
             const totalFinalVenta = calcularTotalCarritoConDescuentos();
 
             carrito.forEach(item => {
@@ -2005,6 +2181,9 @@
                 tipoCobro: tipoCobro,
                 montoCobradoAhora: montoCobradoAhora,
                 saldoPendiente: saldoPendiente,
+                subtotalArticulos: subtotalArticulos,
+                descuentoGlobalPorcentaje: pctGlobal,
+                montoDescuentoGlobal: montoDescGlobal,
                 total: totalFinalVenta,
                 estadoTaller: estadoTallerInicial,
                 historialAbonos: [
@@ -2030,6 +2209,9 @@
 
             numeroNotaActual = obtenerSiguienteNotaSucursal();
             carrito = [];
+            descuentoGlobalPorcentaje = 0;
+            const descGlobalEl = document.getElementById('descuentoGlobalInput');
+            if (descGlobalEl) descGlobalEl.value = '0';
             renderCarrito();
             setCamposActivos(false);
             actualizarDisplayNota();
@@ -2279,10 +2461,21 @@
             showToast("Cierre de caja registrado e impreso correctamente", "success");
         }
 
+        function restaurarBotonConfirmarCancelacion() {
+            const btn = document.getElementById('btnConfirmarCancelacionFinal');
+            if (btn) {
+                btn.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Confirmar Cancelación y Generar Formato';
+            }
+        }
+
         function abrirModalCancelarNota() {
+            notaRectificandoDevolucionTemporal = null;
+            restaurarBotonConfirmarCancelacion();
+            document.getElementById('inputNotaACancelar').disabled = false;
             document.getElementById('inputNotaACancelar').value = '';
             document.getElementById('inputMotivoCancelacion').value = '';
             document.getElementById('inputBancoDevolucion').value = '';
+            document.getElementById('inputCuentaDevolucion').value = '';
             document.getElementById('inputClabeDevolucion').value = '';
             document.getElementById('inputTitularDevolucion').value = '';
             document.getElementById('seccionInfoNotaCancelacion').classList.add('hidden');
@@ -2292,11 +2485,43 @@
             document.getElementById('modalCancelarNota').classList.remove('hidden');
         }
 
+        function abrirRectificarDevolucion(notaId) {
+            const venta = buscarVentaActivaSucursal(notaId);
+            if (!venta || !venta.cancelada) {
+                showToast("Solo se pueden rectificar datos de una nota cancelada.", "error");
+                return;
+            }
+
+            notaRectificandoDevolucionTemporal = venta.nota;
+            cerrarModalDetalleVenta();
+
+            document.getElementById('inputNotaACancelar').value = venta.nota;
+            document.getElementById('inputNotaACancelar').disabled = true;
+            consultarNotaParaCancelar({ permitirCancelada: true, silencioso: true });
+
+            const datosPrevios = venta.devolucionBancaria || {};
+            document.getElementById('inputBancoDevolucion').value = datosPrevios.banco || '';
+            document.getElementById('inputCuentaDevolucion').value = datosPrevios.cuenta || datosPrevios.clabe || '';
+            document.getElementById('inputClabeDevolucion').value = datosPrevios.clabe || '';
+            document.getElementById('inputTitularDevolucion').value = datosPrevios.titular || venta.paciente || '';
+            document.getElementById('inputMotivoCancelacion').value = venta.motivoCancelacion || '';
+
+            const btn = document.getElementById('btnConfirmarCancelacionFinal');
+            btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Guardar Rectificación y Reimprimir Oficio';
+            btn.classList.remove('hidden');
+            document.getElementById('modalCancelarNota').classList.remove('hidden');
+        }
+
         function cerrarModalCancelarNota() {
+            notaRectificandoDevolucionTemporal = null;
+            restaurarBotonConfirmarCancelacion();
+            document.getElementById('inputNotaACancelar').disabled = false;
             document.getElementById('modalCancelarNota').classList.add('hidden');
         }
 
-        function consultarNotaParaCancelar() {
+        function consultarNotaParaCancelar(opciones = {}) {
+            const permitirCancelada = Boolean(opciones.permitirCancelada);
+            const silencioso = Boolean(opciones.silencioso);
             const notaInput = document.getElementById('inputNotaACancelar').value.trim().toUpperCase();
             if (!notaInput) {
                 showToast("Ingresa el número de nota.", "error");
@@ -2313,13 +2538,13 @@
                 return;
             }
 
-            if (venta.cancelada) {
+            if (venta.cancelada && !permitirCancelada) {
                 showToast("Esta nota ya se encuentra cancelada previamente.", "error");
                 return;
             }
 
             const hoyStr = new Date().toISOString().split('T')[0];
-            if (venta.fecha !== hoyStr) {
+            if (!permitirCancelada && venta.fecha !== hoyStr) {
                 showToast("Solo se pueden cancelar notas emitidas el mismo día.", "error");
                 return;
             }
@@ -2328,7 +2553,9 @@
             document.getElementById('lblInfoNotaPaciente').textContent = venta.paciente;
             document.getElementById('lblInfoNotaTotal').textContent = `$${venta.total.toFixed(2)}`;
             document.getElementById('lblInfoNotaPago').textContent = venta.metodoPago;
-            document.getElementById('lblInfoNotaEstado').textContent = venta.saldoPendiente > 0 ? 'Con saldo pendiente (Anticipo)' : 'Pagado 100%';
+            document.getElementById('lblInfoNotaEstado').textContent = venta.cancelada
+                ? 'Cancelada (Rectificación de devolución)'
+                : (venta.saldoPendiente > 0 ? 'Con saldo pendiente (Anticipo)' : 'Pagado 100%');
 
             let artHtml = '';
             venta.items.forEach((it) => {
@@ -2340,18 +2567,22 @@
             document.getElementById('seccionMotivoCancelacion').classList.remove('hidden');
 
             const metodoPagoUpper = (venta.metodoPago || '').toUpperCase();
-            const esBancario = metodoPagoUpper.includes('TARJETA') || metodoPagoUpper.includes('TRANSFERENCIA');
+            const esBancario = metodoPagoUpper.includes('TARJETA') || metodoPagoUpper.includes('TRANSFERENCIA') || Boolean(venta.devolucionBancaria);
             const seccionBanco = document.getElementById('seccionDatosBancariosDevolucion');
 
             if (esBancario) {
                 seccionBanco.classList.remove('hidden');
-                document.getElementById('inputTitularDevolucion').value = venta.paciente || '';
+                if (!document.getElementById('inputTitularDevolucion').value.trim()) {
+                    document.getElementById('inputTitularDevolucion').value = venta.paciente || '';
+                }
             } else {
                 seccionBanco.classList.add('hidden');
             }
 
             document.getElementById('btnConfirmarCancelacionFinal').classList.remove('hidden');
-            showToast("Nota encontrada correctamente", "success");
+            if (!silencioso) {
+                showToast("Nota encontrada correctamente", "success");
+            }
         }
 
         function ejecutarCancelacionNota() {
@@ -2366,47 +2597,59 @@
             const venta = ventasRealizadasDB.find(v => v.nota.toUpperCase() === notaInput && perteneceASucursalActiva(v));
             if (!venta) return;
 
+            const esRectificacion = Boolean(notaRectificandoDevolucionTemporal) || Boolean(venta.cancelada);
             const metodoPagoUpper = (venta.metodoPago || '').toUpperCase();
-            const esBancario = metodoPagoUpper.includes('TARJETA') || metodoPagoUpper.includes('TRANSFERENCIA');
+            const esBancario = metodoPagoUpper.includes('TARJETA') || metodoPagoUpper.includes('TRANSFERENCIA') || Boolean(venta.devolucionBancaria);
 
             let datosBancariosDevolucion = null;
             if (esBancario) {
                 const banco = document.getElementById('inputBancoDevolucion').value.trim();
+                const cuenta = document.getElementById('inputCuentaDevolucion').value.trim();
                 const clabe = document.getElementById('inputClabeDevolucion').value.trim();
                 const titular = document.getElementById('inputTitularDevolucion').value.trim();
 
-                if (!banco || !clabe || !titular) {
-                    showToast("Captura Banco, Cuenta/CLABE y Titular para la devolución.", "error");
+                if (!banco || !cuenta || !clabe || !titular) {
+                    showToast("Captura Banco, Número de Cuenta, CLABE y Titular para la devolución.", "error");
                     return;
                 }
-                datosBancariosDevolucion = { banco, clabe, titular };
+                datosBancariosDevolucion = { banco, cuenta, clabe, titular };
             }
 
             venta.cancelada = true;
             venta.estadoTaller = 'Cancelado';
             venta.motivoCancelacion = motivo;
-            venta.fechaCancelacion = new Date().toLocaleDateString('es-MX');
-            venta.usuarioCancelacion = currentUser ? currentUser.user : 'Admin';
+            if (!venta.fechaCancelacion) {
+                venta.fechaCancelacion = new Date().toLocaleDateString('es-MX');
+            }
+            if (!venta.usuarioCancelacion) {
+                venta.usuarioCancelacion = currentUser ? currentUser.user : 'Admin';
+            }
+            if (esRectificacion) {
+                venta.fechaUltimaRectificacionDevolucion = new Date().toLocaleString('es-MX');
+                venta.usuarioUltimaRectificacionDevolucion = currentUser ? currentUser.user : 'Admin';
+            }
             if (datosBancariosDevolucion) {
                 venta.devolucionBancaria = datosBancariosDevolucion;
             }
 
-            venta.items.forEach(item => {
-                if (item.tipo === 'PRODUCTO' && item.rawProducto) {
-                    let prod = item.rawProducto;
-                    let existenciaEncontrada = existenciasDB.find(ex => {
-                        if (!perteneceASucursalActiva(ex)) return false;
-                        const matchId = prod.id && ex.id && String(ex.id) === String(prod.id);
-                        const matchDatos = (ex.marca || '').toLowerCase() === (prod.marcaNombre || '').toLowerCase() && 
-                                           (ex.modelo || '').toLowerCase() === (prod.modeloNombre || '').toLowerCase();
-                        return (matchId || matchDatos) && ex.lote !== 'VENTA';
-                    });
+            if (!esRectificacion) {
+                venta.items.forEach(item => {
+                    if (item.tipo === 'PRODUCTO' && item.rawProducto) {
+                        let prod = item.rawProducto;
+                        let existenciaEncontrada = existenciasDB.find(ex => {
+                            if (!perteneceASucursalActiva(ex)) return false;
+                            const matchId = prod.id && ex.id && String(ex.id) === String(prod.id);
+                            const matchDatos = (ex.marca || '').toLowerCase() === (prod.marcaNombre || '').toLowerCase() && 
+                                               (ex.modelo || '').toLowerCase() === (prod.modeloNombre || '').toLowerCase();
+                            return (matchId || matchDatos) && ex.lote !== 'VENTA';
+                        });
 
-                    if (existenciaEncontrada) {
-                        existenciaEncontrada.cantidad = (parseInt(existenciaEncontrada.cantidad) || 0) + Math.abs(parseInt(item.cantidad) || 1);
+                        if (existenciaEncontrada) {
+                            existenciaEncontrada.cantidad = (parseInt(existenciaEncontrada.cantidad) || 0) + Math.abs(parseInt(item.cantidad) || 1);
+                        }
                     }
-                }
-            });
+                });
+            }
 
             localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
             localStorage.setItem('opti_betesda_existencias', JSON.stringify(existenciasDB));
@@ -2417,11 +2660,16 @@
 
             if (esBancario && datosBancariosDevolucion) {
                 generarImpresionFormatoDevolucionPDF(venta, motivo, datosBancariosDevolucion);
-            } else {
+            } else if (!esRectificacion) {
                 generarImpresionTicketCancelacion(venta, motivo);
             }
 
-            showToast(`Nota ${venta.nota} cancelada correctamente`, "success");
+            showToast(
+                esRectificacion
+                    ? `Datos de devolución de la ${venta.nota} rectificados y reimpresos`
+                    : `Nota ${venta.nota} cancelada correctamente`,
+                "success"
+            );
         }
 
         function reimprimirFormatoDevolucion(notaId) {
@@ -2436,6 +2684,10 @@
 
         function generarImpresionFormatoDevolucionPDF(ventaObj, motivo, datosBanco) {
             const importeTotal = ventaObj.montoCobradoAhora !== undefined ? ventaObj.montoCobradoAhora : ventaObj.total;
+            const numeroCuentaStr = (datosBanco.cuenta || datosBanco.clabe || '').toUpperCase();
+            const numeroClabeStr = (datosBanco.clabe || datosBanco.cuenta || '').toUpperCase();
+            ventaObj.fechaUltimaImpresionDevolucion = new Date().toLocaleString('es-MX');
+            localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
             
             const fechaObj = new Date();
             const opcionesFecha = { day: 'numeric', month: 'long', year: 'numeric' };
@@ -2543,7 +2795,7 @@
                     </div>
 
                     <div style="text-align: justify; margin-bottom: 50px; text-indent: 40px;">
-                        El motivo de la cancelación es: <strong>${motivo.toUpperCase()}</strong>, por lo que autorizo que se deposite a la cuenta bancaria número: <strong>${datosBanco.clabe}</strong> con clabe: <strong>${datosBanco.clabe}</strong> de la institución bancaria: <strong>${datosBanco.banco.toUpperCase()}</strong> de la que soy Titular, nombre completo <strong>${datosBanco.titular.toUpperCase()}</strong>.
+                        El motivo de la cancelación es: <strong>${motivo.toUpperCase()}</strong>, por lo que autorizo que se deposite a la cuenta bancaria número: <strong>${numeroCuentaStr}</strong> con CLABE interbancaria: <strong>${numeroClabeStr}</strong> de la institución bancaria: <strong>${datosBanco.banco.toUpperCase()}</strong> de la que soy Titular, nombre completo <strong>${datosBanco.titular.toUpperCase()}</strong>.
                     </div>
 
                     <div style="margin-bottom: 50px;">
@@ -3133,13 +3385,13 @@
             if (!venta) return;
 
             let itemsHtml = '';
-            let total = 0;
+            let subtotalArt = 0;
 
             venta.items.forEach((item, idx) => {
                 let descPct = item.descuentoPorcentaje || 0;
                 let unitFinal = item.precio * (1 - descPct / 100);
                 let sub = unitFinal * item.cantidad;
-                total += sub;
+                subtotalArt += sub;
 
                 let descInfoHtml = descPct > 0 ? `<span class="text-rose-600 font-bold ml-1">(-${descPct}%)</span>` : '';
 
@@ -3152,6 +3404,14 @@
                     </div>
                 `;
             });
+
+            const pctGlobal = normalizarPorcentajeVenta(venta.descuentoGlobalPorcentaje || 0);
+            const montoDescGlobal = venta.montoDescuentoGlobal !== undefined
+                ? parseFloat(venta.montoDescuentoGlobal) || 0
+                : Math.round((subtotalArt * (pctGlobal / 100)) * 100) / 100;
+            const total = venta.total !== undefined
+                ? parseFloat(venta.total) || 0
+                : Math.max(0, Math.round((subtotalArt - montoDescGlobal) * 100) / 100);
 
             let totalAbonado = 0;
             if (venta.historialAbonos) {
@@ -3199,6 +3459,15 @@
                         <div><strong>Método de Pago:</strong> <span class="bg-white px-2 py-0.5 rounded border border-betesda-lightgreen font-bold text-betesda-green">${venta.metodoPago}</span></div>
                     </div>
                     ${venta.cancelada ? `<div class="text-rose-600 font-bold pt-1">Motivo de Cancelación: ${venta.motivoCancelacion}</div>` : ''}
+                    ${venta.cancelada && venta.devolucionBancaria ? `
+                        <div class="mt-1.5 bg-white p-2.5 rounded-lg border border-rose-200 text-[11px] space-y-0.5 text-slate-700">
+                            <div class="font-bold text-rose-700 uppercase">Datos Bancarios de Devolución:</div>
+                            <div><strong>Banco:</strong> ${(venta.devolucionBancaria.banco || '-').toUpperCase()} | <strong>Cuenta:</strong> <span class="font-mono">${(venta.devolucionBancaria.cuenta || venta.devolucionBancaria.clabe || '-').toUpperCase()}</span></div>
+                            <div><strong>CLABE:</strong> <span class="font-mono">${(venta.devolucionBancaria.clabe || '-').toUpperCase()}</span> | <strong>Titular:</strong> ${(venta.devolucionBancaria.titular || '-').toUpperCase()}</div>
+                            ${venta.fechaUltimaImpresionDevolucion ? `<div class="text-[10px] text-slate-500"><strong>Última impresión de oficio:</strong> ${venta.fechaUltimaImpresionDevolucion}</div>` : ''}
+                            ${venta.fechaUltimaRectificacionDevolucion ? `<div class="text-[10px] text-amber-700"><strong>Última rectificación:</strong> ${venta.fechaUltimaRectificacionDevolucion} (${venta.usuarioUltimaRectificacionDevolucion || 'Admin'})</div>` : ''}
+                        </div>
+                    ` : ''}
                 </div>
 
                 <div class="space-y-2 pt-1">
@@ -3212,6 +3481,8 @@
                 </div>
 
                 <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 font-mono text-xs space-y-1">
+                    <div class="flex justify-between"><span>Subtotal Artículos:</span> <span>$${subtotalArt.toFixed(2)}</span></div>
+                    ${pctGlobal > 0 ? `<div class="flex justify-between text-rose-600"><span>Descuento Global (${pctGlobal}%):</span> <span>-$${montoDescGlobal.toFixed(2)}</span></div>` : ''}
                     <div class="flex justify-between"><span>Total de la Venta:</span> <span class="font-bold">$${total.toFixed(2)}</span></div>
                     <div class="flex justify-between text-betesda-green font-bold"><span>Total Abonado a la Fecha:</span> <span>$${totalAbonado.toFixed(2)}</span></div>
                     <div class="flex justify-between text-rose-600 font-extrabold pt-1 border-t border-slate-200"><span>Saldo Pendiente:</span> <span>$${saldo.toFixed(2)}</span></div>
@@ -3223,11 +3494,15 @@
             const btnReimprimirDetalle = document.getElementById('btnReimprimirDesdeDetalle');
             btnReimprimirDetalle.onclick = () => reimprimirTicket(venta.nota);
 
+            const btnRectificarCancelacionDetalle = document.getElementById('btnRectificarCancelacionDesdeDetalle');
             const btnReimprimirCancelacionDetalle = document.getElementById('btnReimprimirCancelacionDesdeDetalle');
             if (venta.cancelada && venta.devolucionBancaria) {
+                btnRectificarCancelacionDetalle.classList.remove('hidden');
+                btnRectificarCancelacionDetalle.onclick = () => abrirRectificarDevolucion(venta.nota);
                 btnReimprimirCancelacionDetalle.classList.remove('hidden');
                 btnReimprimirCancelacionDetalle.onclick = () => reimprimirFormatoDevolucion(venta.nota);
             } else {
+                btnRectificarCancelacionDetalle.classList.add('hidden');
                 btnReimprimirCancelacionDetalle.classList.add('hidden');
             }
 
@@ -3391,14 +3666,14 @@
 
         function generarImpresionTicket(ventaObj) {
             let rowsHtml = '';
-            let totalCalculado = 0;
+            let subtotalArticulosTicket = 0;
             const nombreSucursalTicket = ventaObj.sucursalNombre || sucursalActiva.nombre;
 
             ventaObj.items.forEach((item) => {
                 let descPct = item.descuentoPorcentaje || 0;
                 let unitFinal = item.precio * (1 - descPct / 100);
                 const sub = unitFinal * item.cantidad;
-                totalCalculado += sub;
+                subtotalArticulosTicket += sub;
 
                 let descTicketInfo = descPct > 0 ? `<br><span style="font-size: 9px; font-weight: normal; color: #444;">Descuento: ${descPct}% (Orig: $${item.precio.toFixed(2)})</span>` : '';
 
@@ -3414,6 +3689,14 @@
                     </tr>
                 `;
             });
+
+            const pctGlobalTicket = normalizarPorcentajeVenta(ventaObj.descuentoGlobalPorcentaje || 0);
+            const montoDescGlobalTicket = ventaObj.montoDescuentoGlobal !== undefined
+                ? parseFloat(ventaObj.montoDescuentoGlobal) || 0
+                : Math.round((subtotalArticulosTicket * (pctGlobalTicket / 100)) * 100) / 100;
+            const totalCalculado = ventaObj.total !== undefined
+                ? parseFloat(ventaObj.total) || 0
+                : Math.max(0, Math.round((subtotalArticulosTicket - montoDescGlobalTicket) * 100) / 100);
 
             let totalAbonado = 0;
             if (ventaObj.historialAbonos) {
@@ -3535,6 +3818,13 @@
                     </table>
 
                     <div style="border: 1.5px solid #000; padding: 5px; border-radius: 3px; font-size: 10.5px; margin-bottom: 6px; font-family: monospace;">
+                        ${pctGlobalTicket > 0 ? `
+                        <div style="display: flex; justify-content: space-between; font-size: 10px; padding-bottom: 2px;">
+                            <span>SUBTOTAL:</span> <span>$${subtotalArticulosTicket.toFixed(2)}</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 10px; padding-bottom: 2px;">
+                            <span>DESC. GLOBAL (${pctGlobalTicket}%):</span> <span>-$${montoDescGlobalTicket.toFixed(2)}</span>
+                        </div>` : ''}
                         <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 11px; padding-bottom: 2px;">
                             <span>TOTAL:</span> <span>$${totalCalculado.toFixed(2)}</span>
                         </div>
