@@ -453,32 +453,129 @@
             return String(valor || '').trim().toUpperCase();
         }
 
+        function rutaContieneNota(ruta, target) {
+            if (!ruta || !target) return false;
+            if (normalizarFolioTallerRuta(ruta.nota) === target || normalizarFolioTallerRuta(ruta.ordenId) === target) return true;
+            if (Array.isArray(ruta.folios) && ruta.folios.some(f => normalizarFolioTallerRuta(f) === target)) return true;
+            if (Array.isArray(ruta.ordenes) && ruta.ordenes.some(item =>
+                typeof item === 'string'
+                    ? normalizarFolioTallerRuta(item) === target
+                    : (normalizarFolioTallerRuta(item.nota) === target || normalizarFolioTallerRuta(item.id) === target || normalizarFolioTallerRuta(item.folio) === target)
+            )) return true;
+            if (Array.isArray(ruta.items) && ruta.items.some(item =>
+                normalizarFolioTallerRuta(item.nota) === target ||
+                normalizarFolioTallerRuta(item.ordenId) === target ||
+                normalizarFolioTallerRuta(item.folio) === target ||
+                normalizarFolioTallerRuta(item.codigo) === target
+            )) return true;
+            return false;
+        }
+
         function obtenerRutaActivaDeOrden(notaId) {
             rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || rutasDB || [];
             const target = normalizarFolioTallerRuta(notaId);
             if (!target || !Array.isArray(rutasDB)) return null;
 
-            return rutasDB.find(r => {
-                if (!r || r.estatus !== 'En Ruta') return false;
-                if (normalizarFolioTallerRuta(r.nota) === target || normalizarFolioTallerRuta(r.ordenId) === target) return true;
-                if (Array.isArray(r.folios) && r.folios.some(f => normalizarFolioTallerRuta(f) === target)) return true;
-                if (Array.isArray(r.ordenes) && r.ordenes.some(item =>
-                    typeof item === 'string'
-                        ? normalizarFolioTallerRuta(item) === target
-                        : (normalizarFolioTallerRuta(item.nota) === target || normalizarFolioTallerRuta(item.id) === target || normalizarFolioTallerRuta(item.folio) === target)
-                )) return true;
-                if (Array.isArray(r.items) && r.items.some(item =>
-                    normalizarFolioTallerRuta(item.nota) === target ||
-                    normalizarFolioTallerRuta(item.ordenId) === target ||
-                    normalizarFolioTallerRuta(item.folio) === target ||
-                    normalizarFolioTallerRuta(item.codigo) === target
-                )) return true;
-                return false;
-            }) || null;
+            return rutasDB.find(r => r && r.estatus === 'En Ruta' && rutaContieneNota(r, target)) || null;
         }
 
         function estaEnRutaActiva(notaId) {
             return Boolean(obtenerRutaActivaDeOrden(notaId));
+        }
+
+        function esOrigenSucursalForanea(venta) {
+            if (!venta) return false;
+            const sucId = String(venta.sucursalId || '').trim().toUpperCase();
+            if (!sucId) return false;
+            if (sucId === 'SUC-001') return false;
+            const sucObj = sucursalesDB.find(s => String(s.id || '').trim().toUpperCase() === sucId);
+            if (sucObj && sucObj.esMatriz) return false;
+            return true;
+        }
+
+        // Verifica si la orden de otra sucursal ya cumplió el envío y recepción en taller
+        function verificarValidacionTallerSucursal(venta) {
+            if (!venta) {
+                return { permitido: false, motivo: '', badgeEstado: '' };
+            }
+
+            // 1. Si está actualmente en tránsito (En Ruta), siempre se bloquea hasta recibirla
+            const rutaActiva = obtenerRutaActivaDeOrden(venta.nota);
+            if (rutaActiva) {
+                return {
+                    permitido: false,
+                    motivo: `Orden actualmente En Ruta (${rutaActiva.folio || 'Traslado activo'}). Confirma su recepción en el módulo de Rutas para poder marcarla como terminada.`,
+                    badgeEstado: 'En Ruta'
+                };
+            }
+
+            // 2. Si la venta se hizo en Matriz (SUC-001), ya está en taller y puede marcarse como terminada
+            if (!esOrigenSucursalForanea(venta)) {
+                return {
+                    permitido: true,
+                    motivo: '',
+                    badgeEstado: venta.estadoTaller || 'En Taller'
+                };
+            }
+
+            // 3. Si viene de otra sucursal, debe haber pasado por ruta hacia Taller/Matriz y estar recibida
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || rutasDB || [];
+            ordenesTallerDB = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || ordenesTallerDB || [];
+
+            const target = normalizarFolioTallerRuta(venta.nota);
+            const ordenTaller = ordenesTallerDB.find(o => normalizarFolioTallerRuta(o.nota) === target || normalizarFolioTallerRuta(o.id) === target);
+            const estatusTaller = String(venta.estadoTaller || ordenTaller?.estadoTaller || ordenTaller?.estado || '').trim().toLowerCase();
+
+            const marcadaRecibidaEnRegistro = Boolean(
+                venta.recibidoEnTaller ||
+                ordenTaller?.recibidoEnTaller ||
+                estatusTaller === 'recibido en taller' ||
+                estatusTaller === 'en proceso taller' ||
+                estatusTaller === 'en espera' ||
+                estatusTaller === 'entregado'
+            );
+
+            const rutasDeEstaOrden = Array.isArray(rutasDB)
+                ? rutasDB.filter(r => r && rutaContieneNota(r, target))
+                : [];
+
+            const tieneRutaRecibidaATaller = rutasDeEstaOrden.some(r => {
+                const estatusRuta = String(r.estatus || '').trim().toLowerCase();
+                const destinoId = String(r.destinoId || r.sucursalDestinoId || '').trim().toUpperCase();
+                const destinoNombre = String(r.destino || r.destinoNombre || r.sucursalDestinoNombre || '').trim().toLowerCase();
+                const tipoRuta = String(r.tipo || r.tipoTraslado || '').trim().toLowerCase();
+
+                const vaATaller =
+                    destinoId === 'SUC-001' ||
+                    destinoNombre.includes('matriz') ||
+                    destinoNombre.includes('taller') ||
+                    tipoRuta.includes('taller');
+
+                const yaRecibida =
+                    estatusRuta === 'recibida' ||
+                    estatusRuta === 'recibido' ||
+                    estatusRuta === 'completada' ||
+                    estatusRuta === 'completado' ||
+                    estatusRuta === 'entregada' ||
+                    estatusRuta === 'entregado';
+
+                return vaATaller && yaRecibida;
+            });
+
+            if (marcadaRecibidaEnRegistro || tieneRutaRecibidaATaller) {
+                return {
+                    permitido: true,
+                    motivo: '',
+                    badgeEstado: 'Recibido en Taller'
+                };
+            }
+
+            const sucNombre = venta.sucursalNombre || getNombreSucursal(venta.sucursalId);
+            return {
+                permitido: false,
+                motivo: `Esta venta pertenece a ${sucNombre} y aún no cumple con el envío en ruta y recepción en Taller. Registra y recibe su traslado en el módulo de Rutas para habilitar el botón Terminado.`,
+                badgeEstado: 'Pendiente Envío a Taller'
+            };
         }
 
         function startSidebarTimer() {
@@ -628,16 +725,19 @@
             ordenesTaller.forEach(v => {
                 let esSeleccionada = ordenSeleccionadaActual && ordenSeleccionadaActual.nota === v.nota;
                 let activeClass = esSeleccionada ? 'bg-betesda-softgreen border-2 border-betesda-green shadow-sm' : 'bg-slate-50 border border-betesda-lightgreen hover:bg-betesda-softgreen/50';
-                const enRuta = estaEnRutaActiva(v.nota);
+                const validacion = verificarValidacionTallerSucursal(v);
                 const sucNombre = v.sucursalNombre || getNombreSucursal(v.sucursalId);
 
                 let badgeEstado = (v.saldoPendiente > 0)
                     ? `<span class="text-[9px] bg-amber-100 text-amber-800 font-extrabold px-1.5 py-0.5 rounded border border-amber-200">Pend: $${Number(v.saldoPendiente).toFixed(2)}</span>`
                     : `<span class="text-[9px] bg-emerald-100 text-betesda-green font-extrabold px-1.5 py-0.5 rounded border border-emerald-200">Pagado</span>`;
 
-                let badgeRuta = enRuta
-                    ? `<span class="text-[9px] bg-sky-100 text-sky-800 font-extrabold px-1.5 py-0.5 rounded border border-sky-200"><i class="fa-solid fa-truck-fast"></i> En Ruta</span>`
-                    : '';
+                let badgeFlujo = '';
+                if (validacion.badgeEstado === 'En Ruta') {
+                    badgeFlujo = `<span class="text-[9px] bg-sky-100 text-sky-800 font-extrabold px-1.5 py-0.5 rounded border border-sky-200"><i class="fa-solid fa-truck-fast"></i> En Ruta</span>`;
+                } else if (!validacion.permitido) {
+                    badgeFlujo = `<span class="text-[9px] bg-rose-100 text-rose-800 font-extrabold px-1.5 py-0.5 rounded border border-rose-200"><i class="fa-solid fa-clock"></i> Sin Envío</span>`;
+                }
 
                 contenedor.innerHTML += `
                     <div onclick='seleccionarOrdenTaller("${v.nota}")' class="${activeClass} p-3 rounded-xl cursor-pointer transition space-y-1.5">
@@ -650,7 +750,7 @@
                         </div>
                         <div class="flex justify-between items-center text-xs font-bold text-slate-700 gap-1">
                             <span class="truncate">${v.paciente}</span>
-                            <div class="flex items-center gap-1 shrink-0">${badgeRuta}${badgeEstado}</div>
+                            <div class="flex items-center gap-1 shrink-0">${badgeFlujo}${badgeEstado}</div>
                         </div>
                         <div class="text-[10px] text-slate-500 flex justify-between">
                             <span>Entrega: <strong class="text-betesda-green">${v.fechaEntrega || 'N/A'}</strong></span>
@@ -732,9 +832,9 @@
             renderizarListaTaller();
             renderizarListaTerminadas();
 
-            const enRuta = estaEnRutaActiva(venta.nota);
+            const validacion = verificarValidacionTallerSucursal(venta);
             document.getElementById('btnImprimirOrdenSeleccionada').disabled = false;
-            document.getElementById('btnMarcarTerminadoActual').disabled = enRuta;
+            document.getElementById('btnMarcarTerminadoActual').disabled = !validacion.permitido;
 
             mostrarDetalleEnVistaPrevia(venta);
         }
@@ -747,9 +847,9 @@
             renderizarListaTaller();
             renderizarListaTerminadas();
 
-            const enRuta = estaEnRutaActiva(venta.nota);
+            const validacion = verificarValidacionTallerSucursal(venta);
             document.getElementById('btnImprimirOrdenSeleccionada').disabled = false;
-            document.getElementById('btnMarcarTerminadoActual').disabled = (venta.estadoTaller === 'Entregado' || venta.estadoTaller === 'En Espera' || enRuta);
+            document.getElementById('btnMarcarTerminadoActual').disabled = (venta.estadoTaller === 'Entregado' || venta.estadoTaller === 'En Espera' || !validacion.permitido);
 
             mostrarDetalleEnVistaPrevia(venta);
         }
@@ -757,12 +857,12 @@
         function mostrarDetalleEnVistaPrevia(venta) {
             let micasItems = venta.items.filter(item => item.tipo === 'MICA' || item.rx);
             const sucNombre = venta.sucursalNombre || getNombreSucursal(venta.sucursalId);
-            const enRuta = estaEnRutaActiva(venta.nota);
+            const validacion = verificarValidacionTallerSucursal(venta);
 
-            let alertaRutaHtml = enRuta ? `
-                <div class="bg-sky-50 border border-sky-300 text-sky-900 rounded-xl px-3 py-1.5 text-[11px] font-bold flex items-center gap-2">
-                    <i class="fa-solid fa-truck-fast text-sky-600"></i>
-                    <span>Orden actualmente En Ruta. Confirma su recepción en el módulo de Rutas para modificar su estado.</span>
+            let alertaFlujoHtml = !validacion.permitido ? `
+                <div class="${validacion.badgeEstado === 'En Ruta' ? 'bg-sky-50 border-sky-300 text-sky-900' : 'bg-rose-50 border-rose-300 text-rose-900'} border rounded-xl px-3 py-1.5 text-[11px] font-bold flex items-center gap-2">
+                    <i class="fa-solid ${validacion.badgeEstado === 'En Ruta' ? 'fa-truck-fast text-sky-600' : 'fa-triangle-exclamation text-rose-600'}"></i>
+                    <span>${validacion.motivo}</span>
                 </div>
             ` : '';
 
@@ -820,6 +920,10 @@
                 `;
             });
 
+            const estatusVisual = !validacion.permitido
+                ? validacion.badgeEstado
+                : (venta.estadoTaller || 'En Taller');
+
             const htmlDetalle = `
                 <div class="w-full max-w-lg mx-auto bg-white border border-betesda-lightgreen rounded-2xl p-4 shadow-sm space-y-2.5 text-xs">
                     <div class="text-center border-b-2 border-betesda-green pb-2">
@@ -828,7 +932,7 @@
                         <p class="font-mono font-black text-xs text-betesda-darkgreen mt-1">${venta.nota} • <span class="text-betesda-green">${sucNombre}</span></p>
                     </div>
 
-                    ${alertaRutaHtml}
+                    ${alertaFlujoHtml}
 
                     <div class="grid grid-cols-2 gap-2 bg-betesda-softgreen p-2.5 rounded-xl border border-betesda-lightgreen text-[11px]">
                         <div><strong>Fecha Venta:</strong> ${venta.fecha} ${venta.hora}</div>
@@ -836,7 +940,7 @@
                         <div><strong>Paciente:</strong> <span class="font-bold uppercase">${venta.paciente}</span></div>
                         <div><strong>Teléfono:</strong> ${venta.telefono || 'N/A'}</div>
                         <div><strong>Sucursal Origen:</strong> ${sucNombre}</div>
-                        <div><strong>Estatus:</strong> <span class="uppercase font-bold text-betesda-green">${enRuta ? 'En Ruta' : (venta.estadoTaller || 'En Taller')}</span></div>
+                        <div><strong>Estatus:</strong> <span class="uppercase font-bold ${!validacion.permitido ? 'text-rose-700' : 'text-betesda-green'}">${estatusVisual}</span></div>
                     </div>
 
                     <div class="space-y-1.5">
@@ -853,8 +957,9 @@
 
         function marcarTerminadoActual() {
             if (!ordenSeleccionadaActual) return;
-            if (estaEnRutaActiva(ordenSeleccionadaActual.nota)) {
-                showToast("Esta orden está En Ruta. Recíbela primero en Rutas.", "error");
+            const validacion = verificarValidacionTallerSucursal(ordenSeleccionadaActual);
+            if (!validacion.permitido) {
+                showToast(validacion.motivo, "error");
                 return;
             }
             document.getElementById('lblTextoConfirmacionTerminado').innerHTML = `Para confirmar que la orden <strong class="text-betesda-green font-mono">${ordenSeleccionadaActual.nota}</strong> está terminada, por favor escribe el número de nota/factura:`;
@@ -868,10 +973,10 @@
 
         function ejecutarMarcarTerminado() {
             if (!ordenSeleccionadaActual) return;
-            const rutaActiva = obtenerRutaActivaDeOrden(ordenSeleccionadaActual.nota);
-            if (rutaActiva) {
+            const validacion = verificarValidacionTallerSucursal(ordenSeleccionadaActual);
+            if (!validacion.permitido) {
                 cerrarModalTerminado();
-                showToast(`No se puede marcar como terminado: la orden ${ordenSeleccionadaActual.nota} está En Ruta (${rutaActiva.folio || 'Ruta activa'}).`, "error");
+                showToast(validacion.motivo, "error");
                 return;
             }
             const notaIngresada = document.getElementById('inputConfirmarNota').value.trim();
