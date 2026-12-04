@@ -285,24 +285,24 @@
                                     <span id="skuModel" class="bg-betesda-lightgreen text-betesda-darkgreen px-1.5 py-0.5 rounded">01</span>
                                     <span id="skuExtra" class="bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded">X000</span>
                                     <span id="skuDate" class="bg-emerald-100 text-emerald-900 px-1.5 py-0.5 rounded">211026</span>
-                                    <span id="skuQty" class="bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded">01</span>
+                                    <span id="skuQty" class="bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded" title="Solo visual / cantidad de etiquetas">01</span>
                                 </div>
                             </div>
 
                             <!-- CARD ETIQUETA VISTA PREVIA -->
                             <div class="border-2 border-dashed border-betesda-lightgreen rounded-xl p-2 flex justify-center items-center bg-slate-50/50">
-                                <div class="bg-white border border-slate-200 rounded-xl p-2.5 shadow-sm w-full max-w-[210px] text-center space-y-0.5">
+                                <div class="bg-white border border-slate-200 rounded-xl p-2.5 shadow-sm w-full max-w-[230px] text-center space-y-0.5">
                                     <div id="prevMarca" class="font-bold text-[11px] uppercase text-slate-800 tracking-wider">MARCA</div>
                                     <div id="prevModelo" class="text-[9px] text-slate-500 font-medium">Modelo General</div>
                                     
-                                    <!-- CÓDIGO DE BARRAS GENERADO DINÁMICAMENTE -->
+                                    <!-- CÓDIGO DE BARRAS GENERADO DINÁMICAMENTE (SIN CANTIDAD) -->
                                     <div class="py-0.5 flex justify-center">
                                         <svg id="barcodeSvg" class="max-w-full h-8"></svg>
                                     </div>
 
-                                    <div class="flex justify-between items-center text-[9px] font-mono pt-0.5">
-                                        <span id="prevSKUFull" class="text-slate-700 font-bold">10101X00021102601</span>
-                                        <span id="prevCantBadge" class="bg-betesda-yellow text-betesda-darkgreen font-sans font-bold text-[8px] px-1 py-0.5 rounded">Cant: 1</span>
+                                    <div class="flex justify-between items-center gap-1 text-[9px] font-mono pt-0.5">
+                                        <span id="prevSKUFull" class="text-slate-700 font-bold truncate">10000X000041226 - 01</span>
+                                        <span id="prevCantBadge" class="bg-betesda-yellow text-betesda-darkgreen font-sans font-bold text-[8px] px-1 py-0.5 rounded shrink-0">Cant: 1</span>
                                     </div>
                                 </div>
                             </div>
@@ -864,23 +864,49 @@
             return { codeM, codeMod };
         }
 
+        // Construye el código real del producto (sin cantidad) y la etiqueta visual con cantidad
+        function construirCodigosEtiqueta(marca, modelo, lote, fecha, cantVal) {
+            const digitsLote = getExtractedLoteDigits(lote);
+            const { codeM, codeMod } = getBrandAndModelCodes(marca, modelo);
+            const dateCode = formatDateCode(fecha);
+            const qtyCode = String(cantVal).padStart(2, '0');
+
+            // Código real que lee el escáner (NO incluye la cantidad)
+            const barcodeSKU = `${selectedType}${codeM}${codeMod}${digitsLote}${dateCode}`;
+            // Texto visual con cantidad separada
+            const visualSKU = `${barcodeSKU} - ${qtyCode}`;
+
+            return {
+                codeM,
+                codeMod,
+                digitsLote,
+                dateCode,
+                qtyCode,
+                barcodeSKU,
+                visualSKU
+            };
+        }
+
         function updatePreview() {
             const marca = document.getElementById('inputMarca').value.trim();
             const modelo = document.getElementById('inputModelo').value.trim();
             const lote = document.getElementById('inputLote').value.trim();
             const fecha = document.getElementById('inputFecha').value;
-            const cantVal = parseInt(document.getElementById('inputCantidad').value) || 1;
+            const cantVal = Math.max(1, parseInt(document.getElementById('inputCantidad').value) || 1);
 
-            const digitsLote = getExtractedLoteDigits(lote);
+            const {
+                codeM,
+                codeMod,
+                digitsLote,
+                dateCode,
+                qtyCode,
+                barcodeSKU,
+                visualSKU
+            } = construirCodigosEtiqueta(marca, modelo, lote, fecha, cantVal);
+
             document.getElementById('extractedDigits').value = digitsLote === 'X000' ? 'Ej: L821A' : digitsLote;
-
-            const { codeM, codeMod } = getBrandAndModelCodes(marca, modelo);
-
             document.getElementById('codeMarca').textContent = codeM;
             document.getElementById('codeModelo').textContent = codeMod;
-
-            const dateCode = formatDateCode(fecha);
-            const qtyCode = String(cantVal).padStart(2, '0');
 
             document.getElementById('skuType').textContent = selectedType;
             document.getElementById('skuBrand').textContent = codeM;
@@ -889,17 +915,16 @@
             document.getElementById('skuDate').textContent = dateCode;
             document.getElementById('skuQty').textContent = qtyCode;
 
-            const fullSKU = `${selectedType}${codeM}${codeMod}${digitsLote}${dateCode}${qtyCode}`;
-
             document.getElementById('prevMarca').textContent = (marca || 'MARCA').toUpperCase();
             document.getElementById('prevModelo').textContent = modelo || 'Modelo General';
-            document.getElementById('prevSKUFull').textContent = fullSKU;
+            document.getElementById('prevSKUFull').textContent = visualSKU;
             document.getElementById('prevCantBadge').textContent = `Cant: ${cantVal}`;
 
             document.getElementById('btnPrintText').textContent = `Guardar e Imprimir ${cantVal}`;
 
             try {
-                JsBarcode("#barcodeSvg", fullSKU, {
+                // El código de barras codifica únicamente `barcodeSKU` (sin la cantidad)
+                JsBarcode("#barcodeSvg", barcodeSKU, {
                     format: "CODE128",
                     width: 1.5,
                     height: 35,
@@ -915,16 +940,16 @@
             const marca = document.getElementById('inputMarca').value.trim();
             const modelo = document.getElementById('inputModelo').value.trim();
             const lote = document.getElementById('inputLote').value.trim();
-            const sku = document.getElementById('prevSKUFull').textContent;
-            const cant = parseInt(document.getElementById('inputCantidad').value) || 1;
+            const fecha = document.getElementById('inputFecha').value;
+            const cant = Math.max(1, parseInt(document.getElementById('inputCantidad').value) || 1);
 
             if (!marca || !modelo || !lote) {
                 alert("Por favor completa los campos de Marca, Modelo y Lote.");
                 return;
             }
 
-            const { codeM, codeMod } = getBrandAndModelCodes(marca, modelo);
-            
+            const { codeM, codeMod, barcodeSKU, visualSKU } = construirCodigosEtiqueta(marca, modelo, lote, fecha, cant);
+
             if (!database[selectedType]) database[selectedType] = [];
             if (!database[selectedType].some(m => m.id === codeM)) {
                 database[selectedType].push({ id: codeM, nombre: marca });
@@ -943,7 +968,8 @@
                 marca: marca.toUpperCase(),
                 modelo: modelo,
                 lote: lote,
-                sku: sku,
+                barcodeSKU: barcodeSKU,
+                sku: visualSKU,
                 cant: cant,
                 sucursalId: sucursalActiva.id,
                 sucursalNombre: sucursalActiva.nombre
@@ -954,7 +980,7 @@
             
             renderHistorialEtiquetas();
             poblarSelectorFacturas(selectedType);
-            imprimirLoteEtiquetas(marca, modelo, sku, cant);
+            imprimirLoteEtiquetas(marca, modelo, barcodeSKU, visualSKU, cant);
 
             showToast(`Etiqueta guardada e impresa en ${sucursalActiva.nombre}`, "success");
             document.getElementById('selectFacturaLote').value = '';
@@ -965,7 +991,12 @@
             updatePreview();
         }
 
-        function imprimirLoteEtiquetas(marca, modelo, sku, cant) {
+        function imprimirLoteEtiquetas(marca, modelo, barcodeSKU, visualSKU, cant) {
+            const safeBarcode = String(barcodeSKU || '').replace(/"/g, '&quot;');
+            const safeVisual = String(visualSKU || barcodeSKU || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const qtyFormatted = String(cant).padStart(2, '0');
+            const textoEtiqueta = safeVisual.endsWith(` - ${qtyFormatted}`) ? safeVisual : `${safeBarcode} - ${qtyFormatted}`;
+
             const printWin = window.open('', '_blank');
             printWin.document.write(`
                 <!DOCTYPE html>
@@ -987,14 +1018,14 @@
                             <div class="brand">${marca}</div>
                             <div class="model">${modelo}</div>
                             <svg class="bc-${i}"></svg>
-                            <div class="sku">${sku}</div>
+                            <div class="sku">${textoEtiqueta}</div>
                         </div>
                     `).join('')}
 
                     <script>
                         window.onload = function() {
                             for(let i=0; i<${cant}; i++) {
-                                JsBarcode(".bc-" + i, "${sku}", { format: "CODE128", width: 1.2, height: 35, displayValue: false, margin: 0 });
+                                JsBarcode(".bc-" + i, "${safeBarcode}", { format: "CODE128", width: 1.2, height: 35, displayValue: false, margin: 0 });
                             }
                             window.print();
                             setTimeout(() => { window.close(); }, 500);
@@ -1017,8 +1048,11 @@
             showToast("Etiqueta cargada en vista previa", "info");
         }
 
-        function reimprimirEtiquetaHistorial(marca, modelo, sku, cant) {
-            imprimirLoteEtiquetas(marca, modelo, sku, cant);
+        function reimprimirEtiquetaHistorial(marca, modelo, barcodeSKU, visualSKU, cant) {
+            const qtyFormatted = String(cant).padStart(2, '0');
+            const limpio = barcodeSKU || (visualSKU ? visualSKU.replace(/\s*-\s*\d{2}$/, '') : '');
+            const visual = visualSKU || `${limpio} - ${qtyFormatted}`;
+            imprimirLoteEtiquetas(marca, modelo, limpio, visual, cant);
             showToast("Reimprimiendo lote de etiquetas...", "success");
         }
 
@@ -1036,19 +1070,23 @@
 
             let html = '';
             filtradas.forEach((item) => {
+                const qtyFormatted = String(item.cant || 1).padStart(2, '0');
+                const barcodeVal = item.barcodeSKU || (item.sku ? item.sku.replace(/\s*-\s*\d{2}$/, '') : '');
+                const visualVal = item.sku || `${barcodeVal} - ${qtyFormatted}`;
+
                 html += `
                     <div onclick="cargarEtiquetaEnVistaPrevia('${item.marca}', '${item.modelo}', '${item.lote}', ${item.cant})" class="bg-white p-2.5 rounded-xl border border-slate-200 hover:border-betesda-green cursor-pointer text-xs space-y-1 shadow-sm transition">
                         <div class="flex justify-between items-center font-bold text-betesda-darkgreen">
                             <span><i class="fa-solid fa-tag text-betesda-green"></i> ${item.marca} - ${item.modelo}</span>
                             <div class="flex items-center gap-2">
                                 <span class="text-[10px] bg-betesda-lightgreen text-betesda-darkgreen px-1.5 py-0.5 rounded font-mono">Cant: ${item.cant}</span>
-                                <button type="button" onclick="event.stopPropagation(); reimprimirEtiquetaHistorial('${item.marca}', '${item.modelo}', '${item.sku}', ${item.cant})" class="bg-betesda-green hover:bg-betesda-darkgreen text-white text-[10px] font-bold px-2 py-1 rounded-lg shadow transition flex items-center gap-1">
+                                <button type="button" onclick="event.stopPropagation(); reimprimirEtiquetaHistorial('${item.marca}', '${item.modelo}', '${barcodeVal}', '${visualVal}', ${item.cant})" class="bg-betesda-green hover:bg-betesda-darkgreen text-white text-[10px] font-bold px-2 py-1 rounded-lg shadow transition flex items-center gap-1">
                                     <i class="fa-solid fa-print"></i> Reimprimir
                                 </button>
                             </div>
                         </div>
                         <div class="text-[10px] text-slate-500 font-mono flex justify-between items-center">
-                            <span>Lote: <strong>${item.lote}</strong> | SKU: <strong>${item.sku}</strong></span>
+                            <span>Lote: <strong>${item.lote}</strong> | SKU: <strong>${visualVal}</strong></span>
                         </div>
                         <div class="text-[9px] text-slate-400 text-right">${item.fechaHora}</div>
                     </div>
