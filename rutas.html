@@ -866,6 +866,7 @@
             const cliente = venta ? (venta.cliente || venta.paciente || 'Cliente') : 'Paciente';
             itemsNuevaRuta = [{
                 codigo: folio,
+                sucursalId: origenId || 'SUC-001',
                 descripcion: `Trabajo RX / Mica - ${cliente}`,
                 cantidad: 1,
                 tipo: 'Trabajo RX'
@@ -1467,7 +1468,6 @@
             (ruta.items || []).forEach(it => {
                 const rawCode = String(it?.codigo || it?.folio || it?.nota || '').trim();
                 if (!rawCode) return;
-                // Si el item es manual sin folio de nota, solo se procesa si coincide con formato de nota/folio o tipo Trabajo RX
                 const esNotaRX = it.tipo === 'Trabajo RX' || /^NOTA/i.test(rawCode) || /^F-/i.test(rawCode) || it.tipo !== 'Producto';
                 if (!esNotaRX) return;
 
@@ -1547,8 +1547,6 @@
                 localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventas));
             }
 
-            // Al confirmar recepción en Matriz de un paquete con varias notas,
-            // desglosar cada nota individualmente en opti_betesda_ordenes_taller con estado 'En Taller'
             if (esEnvioMatriz && esRecepcion) {
                 let ordenesTaller = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
                 const ventasActualizadas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || ventas;
