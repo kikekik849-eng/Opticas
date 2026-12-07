@@ -334,6 +334,34 @@
         let ordenesTallerDB = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
         let rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
         let ordenSeleccionadaActual = null;
+        let ordenSeleccionadaClave = null;
+
+        function normalizarClaveParte(val) {
+            return String(val || '').trim().toUpperCase();
+        }
+
+        function obtenerSucursalDeRegistro(reg) {
+            return normalizarClaveParte(reg?.sucursalId || reg?.sucursalOrigenId || 'SUC-001') || 'SUC-001';
+        }
+
+        function obtenerClaveUnicaOrden(reg) {
+            if (!reg) return '';
+            const suc = obtenerSucursalDeRegistro(reg);
+            const nota = normalizarClaveParte(reg.nota || reg.folio || reg.ordenId || reg.id || '');
+            return `${suc}::${nota}`;
+        }
+
+        function mismaOrdenPorSucursalYNota(a, b) {
+            if (!a || !b) return false;
+            if (a.id && b.id && normalizarClaveParte(a.id) === normalizarClaveParte(b.id) && obtenerSucursalDeRegistro(a) === obtenerSucursalDeRegistro(b)) {
+                return true;
+            }
+            return obtenerClaveUnicaOrden(a) !== '::' && obtenerClaveUnicaOrden(a) === obtenerClaveUnicaOrden(b);
+        }
+
+        function escapeAttr(val) {
+            return String(val ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        }
 
         window.onload = function() {
             let adminFound = usersDB.find(u => u.user === 'Admin');
@@ -354,13 +382,13 @@
 
         function getNombreSucursal(sucId) {
             if (!sucId) return 'Matriz';
-            const found = sucursalesDB.find(s => s.id === sucId);
+            const found = sucursalesDB.find(s => normalizarClaveParte(s.id) === normalizarClaveParte(sucId));
             return found ? found.nombre : sucId;
         }
 
         function esMatrizActiva() {
-            if (!sucursalActivaId || sucursalActivaId === 'SUC-001') return true;
-            const found = sucursalesDB.find(s => s.id === sucursalActivaId);
+            if (!sucursalActivaId || normalizarClaveParte(sucursalActivaId) === 'SUC-001') return true;
+            const found = sucursalesDB.find(s => normalizarClaveParte(s.id) === normalizarClaveParte(sucursalActivaId));
             return found ? Boolean(found.esMatriz) : false;
         }
 
@@ -399,14 +427,21 @@
                 const tieneMicaORx = Array.isArray(v.items) && v.items.some(item => item.tipo === 'MICA' || item.rx);
                 if (!tieneMicaORx) return;
 
-                const ordenExistente = ordenesTallerDB.find(o => o.nota === v.nota || o.id === v.nota);
+                const sucVenta = obtenerSucursalDeRegistro(v);
+                const claveVenta = obtenerClaveUnicaOrden(v);
+
+                const ordenExistente = ordenesTallerDB.find(o =>
+                    obtenerClaveUnicaOrden(o) === claveVenta ||
+                    (!o.sucursalOrigenId && normalizarClaveParte(o.nota || o.id) === normalizarClaveParte(v.nota))
+                );
+
                 if (!ordenExistente) {
                     const estadoInicial = (v.tallerTerminado || v.estadoTaller === 'En Espera')
                         ? 'En Espera'
                         : (v.estadoTaller === 'Entregado' ? 'Entregado' : 'Pendiente');
 
                     ordenesTallerDB.push({
-                        id: v.nota,
+                        id: `${sucVenta}__${v.nota}`,
                         nota: v.nota,
                         cliente: v.paciente || 'Cliente General',
                         paciente: v.paciente || 'Cliente General',
@@ -415,8 +450,9 @@
                         hora: v.hora || '',
                         fechaEntrega: v.fechaEntrega || '',
                         vendedor: v.vendedor || 'Admin',
-                        sucursalOrigenId: v.sucursalId || 'SUC-001',
-                        sucursalOrigenNombre: v.sucursalNombre || getNombreSucursal(v.sucursalId || 'SUC-001'),
+                        sucursalId: sucVenta,
+                        sucursalOrigenId: sucVenta,
+                        sucursalOrigenNombre: v.sucursalNombre || getNombreSucursal(sucVenta),
                         sucursalTallerId: 'SUC-001',
                         estado: estadoInicial,
                         estadoTaller: estadoInicial,
@@ -424,6 +460,11 @@
                     });
                     huboCambiosTaller = true;
                 } else {
+                    if (!ordenExistente.sucursalOrigenId) {
+                        ordenExistente.sucursalOrigenId = sucVenta;
+                        ordenExistente.sucursalOrigenNombre = v.sucursalNombre || getNombreSucursal(sucVenta);
+                        huboCambiosTaller = true;
+                    }
                     const estadoOrden = ordenExistente.estadoTaller || ordenExistente.estado;
                     if (estadoOrden === 'En Espera' && !v.tallerTerminado && v.estadoTaller !== 'Entregado') {
                         v.estadoTaller = 'En Espera';
@@ -453,8 +494,17 @@
             return String(valor || '').trim().toUpperCase();
         }
 
-        function rutaContieneNota(ruta, target) {
+        function rutaCoincideSucursal(ruta, sucVenta) {
+            if (!ruta) return true;
+            const sucRutaOrigen = normalizarClaveParte(ruta.sucursalId || ruta.sucursalOrigenId || ruta.origenId || '');
+            if (!sucRutaOrigen || !sucVenta) return true;
+            return sucRutaOrigen === sucVenta;
+        }
+
+        function rutaContieneNota(ruta, target, sucVenta = '') {
             if (!ruta || !target) return false;
+            if (sucVenta && !rutaCoincideSucursal(ruta, sucVenta)) return false;
+
             if (normalizarFolioTallerRuta(ruta.nota) === target || normalizarFolioTallerRuta(ruta.ordenId) === target) return true;
             if (Array.isArray(ruta.folios) && ruta.folios.some(f => normalizarFolioTallerRuta(f) === target)) return true;
             if (Array.isArray(ruta.ordenes) && ruta.ordenes.some(item =>
@@ -471,36 +521,36 @@
             return false;
         }
 
-        function obtenerRutaActivaDeOrden(notaId) {
+        function obtenerRutaActivaDeOrden(notaId, sucVenta = '') {
             rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || rutasDB || [];
             const target = normalizarFolioTallerRuta(notaId);
             if (!target || !Array.isArray(rutasDB)) return null;
 
-            return rutasDB.find(r => r && r.estatus === 'En Ruta' && rutaContieneNota(r, target)) || null;
+            return rutasDB.find(r => r && r.estatus === 'En Ruta' && rutaContieneNota(r, target, sucVenta)) || null;
         }
 
-        function estaEnRutaActiva(notaId) {
-            return Boolean(obtenerRutaActivaDeOrden(notaId));
+        function estaEnRutaActiva(notaId, sucVenta = '') {
+            return Boolean(obtenerRutaActivaDeOrden(notaId, sucVenta));
         }
 
         function esOrigenSucursalForanea(venta) {
             if (!venta) return false;
-            const sucId = String(venta.sucursalId || '').trim().toUpperCase();
+            const sucId = obtenerSucursalDeRegistro(venta);
             if (!sucId) return false;
             if (sucId === 'SUC-001') return false;
-            const sucObj = sucursalesDB.find(s => String(s.id || '').trim().toUpperCase() === sucId);
+            const sucObj = sucursalesDB.find(s => normalizarClaveParte(s.id) === sucId);
             if (sucObj && sucObj.esMatriz) return false;
             return true;
         }
 
-        // Verifica si la orden de otra sucursal ya cumplió el envío y recepción en taller
         function verificarValidacionTallerSucursal(venta) {
             if (!venta) {
                 return { permitido: false, motivo: '', badgeEstado: '' };
             }
 
-            // 1. Si está actualmente en tránsito (En Ruta), siempre se bloquea hasta recibirla
-            const rutaActiva = obtenerRutaActivaDeOrden(venta.nota);
+            const sucVenta = obtenerSucursalDeRegistro(venta);
+
+            const rutaActiva = obtenerRutaActivaDeOrden(venta.nota, sucVenta);
             if (rutaActiva) {
                 return {
                     permitido: false,
@@ -509,7 +559,6 @@
                 };
             }
 
-            // 2. Si la venta se hizo en Matriz (SUC-001), ya está en taller y puede marcarse como terminada
             if (!esOrigenSucursalForanea(venta)) {
                 return {
                     permitido: true,
@@ -518,12 +567,14 @@
                 };
             }
 
-            // 3. Si viene de otra sucursal, debe haber pasado por ruta hacia Taller/Matriz y estar recibida
             rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || rutasDB || [];
             ordenesTallerDB = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || ordenesTallerDB || [];
 
             const target = normalizarFolioTallerRuta(venta.nota);
-            const ordenTaller = ordenesTallerDB.find(o => normalizarFolioTallerRuta(o.nota) === target || normalizarFolioTallerRuta(o.id) === target);
+            const ordenTaller = ordenesTallerDB.find(o =>
+                obtenerClaveUnicaOrden(o) === obtenerClaveUnicaOrden(venta) ||
+                (!o.sucursalOrigenId && (normalizarFolioTallerRuta(o.nota) === target || normalizarFolioTallerRuta(o.id) === target))
+            );
             const estatusTaller = String(venta.estadoTaller || ordenTaller?.estadoTaller || ordenTaller?.estado || '').trim().toLowerCase();
 
             const marcadaRecibidaEnRegistro = Boolean(
@@ -536,7 +587,7 @@
             );
 
             const rutasDeEstaOrden = Array.isArray(rutasDB)
-                ? rutasDB.filter(r => r && rutaContieneNota(r, target))
+                ? rutasDB.filter(r => r && rutaContieneNota(r, target, sucVenta))
                 : [];
 
             const tieneRutaRecibidaATaller = rutasDeEstaOrden.some(r => {
@@ -570,7 +621,7 @@
                 };
             }
 
-            const sucNombre = venta.sucursalNombre || getNombreSucursal(venta.sucursalId);
+            const sucNombre = venta.sucursalNombre || getNombreSucursal(sucVenta);
             return {
                 permitido: false,
                 motivo: `Esta venta pertenece a ${sucNombre} y aún no cumple con el envío en ruta y recepción en Taller. Registra y recibe su traslado en el módulo de Rutas para habilitar el botón Terminado.`,
@@ -681,8 +732,30 @@
 
         function filtrarPorPermisoSucursal(venta) {
             if (esMatrizActiva() || (currentUser && currentUser.user === 'Admin')) return true;
-            const sucVenta = venta.sucursalId || 'SUC-001';
-            return sucVenta === sucursalActivaId;
+            const sucVenta = obtenerSucursalDeRegistro(venta);
+            return sucVenta === normalizarClaveParte(sucursalActivaId);
+        }
+
+        function buscarVentaPorClaveONota(claveOrNota, sucId = '') {
+            ventasRealizadasDB = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || ventasRealizadasDB;
+            const limpio = String(claveOrNota || '').trim();
+            if (!limpio) return null;
+
+            if (limpio.includes('::')) {
+                const targetClave = normalizarClaveParte(limpio);
+                return ventasRealizadasDB.find(v => obtenerClaveUnicaOrden(v) === targetClave) || null;
+            }
+
+            const targetNota = normalizarClaveParte(limpio);
+            const targetSuc = normalizarClaveParte(sucId);
+            if (targetSuc) {
+                return ventasRealizadasDB.find(v =>
+                    normalizarClaveParte(v.nota) === targetNota &&
+                    obtenerSucursalDeRegistro(v) === targetSuc
+                ) || null;
+            }
+
+            return ventasRealizadasDB.find(v => normalizarClaveParte(v.nota) === targetNota) || null;
         }
 
         function renderizarListaTaller() {
@@ -705,11 +778,11 @@
 
             if (query) {
                 ordenesTaller = ordenesTaller.filter(v => {
-                    const sucNombre = (v.sucursalNombre || getNombreSucursal(v.sucursalId)).toLowerCase();
-                    return v.nota.toLowerCase().includes(query) ||
-                        v.paciente.toLowerCase().includes(query) ||
+                    const sucNombre = (v.sucursalNombre || getNombreSucursal(obtenerSucursalDeRegistro(v))).toLowerCase();
+                    return String(v.nota || '').toLowerCase().includes(query) ||
+                        String(v.paciente || '').toLowerCase().includes(query) ||
                         sucNombre.includes(query) ||
-                        (v.telefono && v.telefono.toLowerCase().includes(query));
+                        (v.telefono && String(v.telefono).toLowerCase().includes(query));
                 });
             }
 
@@ -723,10 +796,12 @@
             contenedor.innerHTML = '';
 
             ordenesTaller.forEach(v => {
-                let esSeleccionada = ordenSeleccionadaActual && ordenSeleccionadaActual.nota === v.nota;
-                let activeClass = esSeleccionada ? 'bg-betesda-softgreen border-2 border-betesda-green shadow-sm' : 'bg-slate-50 border border-betesda-lightgreen hover:bg-betesda-softgreen/50';
+                const claveItem = obtenerClaveUnicaOrden(v);
+                const esSeleccionada = Boolean(ordenSeleccionadaClave && ordenSeleccionadaClave === claveItem);
+                const activeClass = esSeleccionada ? 'bg-betesda-softgreen border-2 border-betesda-green shadow-sm' : 'bg-slate-50 border border-betesda-lightgreen hover:bg-betesda-softgreen/50';
+                const sucVenta = obtenerSucursalDeRegistro(v);
                 const validacion = verificarValidacionTallerSucursal(v);
-                const sucNombre = v.sucursalNombre || getNombreSucursal(v.sucursalId);
+                const sucNombre = v.sucursalNombre || getNombreSucursal(sucVenta);
 
                 let badgeEstado = (v.saldoPendiente > 0)
                     ? `<span class="text-[9px] bg-amber-100 text-amber-800 font-extrabold px-1.5 py-0.5 rounded border border-amber-200">Pend: $${Number(v.saldoPendiente).toFixed(2)}</span>`
@@ -740,7 +815,7 @@
                 }
 
                 contenedor.innerHTML += `
-                    <div onclick='seleccionarOrdenTaller("${v.nota}")' class="${activeClass} p-3 rounded-xl cursor-pointer transition space-y-1.5">
+                    <div onclick="seleccionarOrdenTaller('${escapeAttr(claveItem)}')" class="${activeClass} p-3 rounded-xl cursor-pointer transition space-y-1.5">
                         <div class="flex justify-between items-center font-mono">
                             <div class="flex items-center gap-1.5">
                                 <span class="font-extrabold text-betesda-darkgreen text-xs">${v.nota}</span>
@@ -776,11 +851,11 @@
 
             if (query) {
                 ordenesTerminadas = ordenesTerminadas.filter(v => {
-                    const sucNombre = (v.sucursalNombre || getNombreSucursal(v.sucursalId)).toLowerCase();
-                    return v.nota.toLowerCase().includes(query) ||
-                        v.paciente.toLowerCase().includes(query) ||
+                    const sucNombre = (v.sucursalNombre || getNombreSucursal(obtenerSucursalDeRegistro(v))).toLowerCase();
+                    return String(v.nota || '').toLowerCase().includes(query) ||
+                        String(v.paciente || '').toLowerCase().includes(query) ||
                         sucNombre.includes(query) ||
-                        (v.telefono && v.telefono.toLowerCase().includes(query));
+                        (v.telefono && String(v.telefono).toLowerCase().includes(query));
                 });
             }
 
@@ -795,10 +870,12 @@
             contenedor.innerHTML = '';
 
             ordenesTerminadas.forEach(v => {
-                let esSeleccionada = ordenSeleccionadaActual && ordenSeleccionadaActual.nota === v.nota;
-                let activeClass = esSeleccionada ? 'bg-betesda-softgreen border-2 border-betesda-green shadow-sm' : 'bg-slate-50 border border-betesda-lightgreen hover:bg-betesda-softgreen/50';
-                const enRuta = estaEnRutaActiva(v.nota);
-                const sucNombre = v.sucursalNombre || getNombreSucursal(v.sucursalId);
+                const claveItem = obtenerClaveUnicaOrden(v);
+                const esSeleccionada = Boolean(ordenSeleccionadaClave && ordenSeleccionadaClave === claveItem);
+                const activeClass = esSeleccionada ? 'bg-betesda-softgreen border-2 border-betesda-green shadow-sm' : 'bg-slate-50 border border-betesda-lightgreen hover:bg-betesda-softgreen/50';
+                const sucVenta = obtenerSucursalDeRegistro(v);
+                const enRuta = estaEnRutaActiva(v.nota, sucVenta);
+                const sucNombre = v.sucursalNombre || getNombreSucursal(sucVenta);
 
                 let estadoBadge = enRuta
                     ? `<span class="text-[9px] bg-sky-100 text-sky-800 font-extrabold px-1.5 py-0.5 rounded border border-sky-200"><i class="fa-solid fa-truck-fast"></i> En Ruta</span>`
@@ -807,7 +884,7 @@
                         : `<span class="text-[9px] bg-blue-100 text-blue-800 font-extrabold px-1.5 py-0.5 rounded border border-blue-200">En Espera</span>`);
 
                 contenedor.innerHTML += `
-                    <div onclick='seleccionarOrdenTerminada("${v.nota}")' class="${activeClass} p-2.5 rounded-xl cursor-pointer transition space-y-1">
+                    <div onclick="seleccionarOrdenTerminada('${escapeAttr(claveItem)}')" class="${activeClass} p-2.5 rounded-xl cursor-pointer transition space-y-1">
                         <div class="flex justify-between items-center font-mono">
                             <div class="flex items-center gap-1.5">
                                 <span class="font-extrabold text-betesda-darkgreen text-xs">${v.nota}</span>
@@ -824,11 +901,12 @@
             });
         }
 
-        function seleccionarOrdenTaller(notaId) {
-            const venta = ventasRealizadasDB.find(v => v.nota === notaId);
+        function seleccionarOrdenTaller(claveOrNota, sucId = '') {
+            const venta = buscarVentaPorClaveONota(claveOrNota, sucId);
             if (!venta) return;
 
             ordenSeleccionadaActual = venta;
+            ordenSeleccionadaClave = obtenerClaveUnicaOrden(venta);
             renderizarListaTaller();
             renderizarListaTerminadas();
 
@@ -839,11 +917,12 @@
             mostrarDetalleEnVistaPrevia(venta);
         }
 
-        function seleccionarOrdenTerminada(notaId) {
-            const venta = ventasRealizadasDB.find(v => v.nota === notaId);
+        function seleccionarOrdenTerminada(claveOrNota, sucId = '') {
+            const venta = buscarVentaPorClaveONota(claveOrNota, sucId);
             if (!venta) return;
 
             ordenSeleccionadaActual = venta;
+            ordenSeleccionadaClave = obtenerClaveUnicaOrden(venta);
             renderizarListaTaller();
             renderizarListaTerminadas();
 
@@ -856,7 +935,8 @@
 
         function mostrarDetalleEnVistaPrevia(venta) {
             let micasItems = venta.items.filter(item => item.tipo === 'MICA' || item.rx);
-            const sucNombre = venta.sucursalNombre || getNombreSucursal(venta.sucursalId);
+            const sucVenta = obtenerSucursalDeRegistro(venta);
+            const sucNombre = venta.sucursalNombre || getNombreSucursal(sucVenta);
             const validacion = verificarValidacionTallerSucursal(venta);
 
             let alertaFlujoHtml = !validacion.permitido ? `
@@ -962,7 +1042,8 @@
                 showToast(validacion.motivo, "error");
                 return;
             }
-            document.getElementById('lblTextoConfirmacionTerminado').innerHTML = `Para confirmar que la orden <strong class="text-betesda-green font-mono">${ordenSeleccionadaActual.nota}</strong> está terminada, por favor escribe el número de nota/factura:`;
+            const sucNombre = ordenSeleccionadaActual.sucursalNombre || getNombreSucursal(obtenerSucursalDeRegistro(ordenSeleccionadaActual));
+            document.getElementById('lblTextoConfirmacionTerminado').innerHTML = `Para confirmar que la orden <strong class="text-betesda-green font-mono">${ordenSeleccionadaActual.nota}</strong> (<strong class="text-slate-700">${sucNombre}</strong>) está terminada, por favor escribe el número de nota/factura:`;
             document.getElementById('inputConfirmarNota').value = '';
             document.getElementById('modalConfirmarTerminado').classList.remove('hidden');
         }
@@ -981,35 +1062,48 @@
             }
             const notaIngresada = document.getElementById('inputConfirmarNota').value.trim();
 
-            if (notaIngresada.toUpperCase() !== ordenSeleccionadaActual.nota.toUpperCase()) {
+            if (notaIngresada.toUpperCase() !== String(ordenSeleccionadaActual.nota || '').toUpperCase()) {
                 showToast("El número de nota ingresado no coincide.", "error");
                 return;
             }
 
+            const claveObjetivo = obtenerClaveUnicaOrden(ordenSeleccionadaActual);
             const notaFinalizada = ordenSeleccionadaActual.nota;
             const pacienteFinalizado = ordenSeleccionadaActual.paciente;
+            const sucFinalizada = obtenerSucursalDeRegistro(ordenSeleccionadaActual);
+            const sucNombreFinalizada = ordenSeleccionadaActual.sucursalNombre || getNombreSucursal(sucFinalizada);
 
-            const venta = ventasRealizadasDB.find(v => v.nota === notaFinalizada);
+            ventasRealizadasDB = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || ventasRealizadasDB;
+            ordenesTallerDB = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || ordenesTallerDB;
+
+            const venta = ventasRealizadasDB.find(v => obtenerClaveUnicaOrden(v) === claveObjetivo);
             if (venta) {
                 venta.estadoTaller = 'En Espera';
                 venta.tallerTerminado = true;
                 localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
             }
 
-            const ordenTaller = ordenesTallerDB.find(o => o.nota === notaFinalizada || o.id === notaFinalizada);
+            const ordenTaller = ordenesTallerDB.find(o =>
+                obtenerClaveUnicaOrden(o) === claveObjetivo ||
+                (!o.sucursalOrigenId && normalizarClaveParte(o.nota || o.id) === normalizarClaveParte(notaFinalizada) && sucFinalizada === 'SUC-001')
+            );
             if (ordenTaller) {
+                ordenTaller.sucursalId = sucFinalizada;
+                ordenTaller.sucursalOrigenId = sucFinalizada;
+                ordenTaller.sucursalOrigenNombre = sucNombreFinalizada;
                 ordenTaller.estado = 'En Espera';
                 ordenTaller.estadoTaller = 'En Espera';
                 ordenTaller.fechaTerminado = new Date().toLocaleDateString('es-MX');
                 localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTallerDB));
             }
 
-            registrarAuditoria('Orden Terminada en Taller', `Nota ${notaFinalizada} (${pacienteFinalizado}) marcada como terminada y enviada a En Espera.`);
+            registrarAuditoria('Orden Terminada en Taller', `Nota ${notaFinalizada} (${sucNombreFinalizada} • ${pacienteFinalizado}) marcada como terminada y enviada a En Espera.`);
 
             cerrarModalTerminado();
-            showToast(`Orden ${notaFinalizada} terminada y cambiada a En Espera`, "success");
+            showToast(`Orden ${notaFinalizada} (${sucNombreFinalizada}) terminada y cambiada a En Espera`, "success");
             
             ordenSeleccionadaActual = null;
+            ordenSeleccionadaClave = null;
             document.getElementById('btnImprimirOrdenSeleccionada').disabled = true;
             document.getElementById('btnMarcarTerminadoActual').disabled = true;
             document.getElementById('contenedorDetalleTaller').innerHTML = `
@@ -1024,7 +1118,8 @@
         function imprimirOrdenActual() {
             if (!ordenSeleccionadaActual) return;
             const venta = ordenSeleccionadaActual;
-            const sucNombre = venta.sucursalNombre || getNombreSucursal(venta.sucursalId);
+            const sucVenta = obtenerSucursalDeRegistro(venta);
+            const sucNombre = venta.sucursalNombre || getNombreSucursal(sucVenta);
 
             let micasItems = venta.items.filter(item => item.tipo === 'MICA' || item.rx);
             if (micasItems.length === 0) return;
