@@ -2100,8 +2100,6 @@
                 return o.id === claveUnica || oClave === claveUnica;
             });
 
-            // Solo actualizar orden si ya fue recibida en Matriz o ya existe en Taller;
-            // al vender queda en 'En Espera' hasta pasar por ruta hacia Matriz.
             if (ventaObj.cancelada) {
                 if (idx >= 0) {
                     ordenesTaller[idx] = {
@@ -2172,7 +2170,6 @@
                 }
             });
 
-            // Notas con mica inician En Espera hasta ser enviadas en ruta a taller/Matriz
             const tieneMicaVenta = carrito.some(item => item.tipo === 'MICA' || item.rx);
             const estadoTallerInicial = tieneMicaVenta ? 'En Espera' : 'Entregado';
 
