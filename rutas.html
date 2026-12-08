@@ -1,0 +1,1879 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rutas y Traslados - Óptica Betesda</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        betesda: {
+                            green: '#006837',
+                            darkgreen: '#004d28',
+                            lightgreen: '#d7ecd9',
+                            softgreen: '#f2f8f3',
+                            yellow: '#fdb813',
+                            gold: '#e2a30d',
+                            charcoal: '#1a251e'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @media print {
+            body * { visibility: hidden; }
+            #printManifiestoArea, #printManifiestoArea * { visibility: visible; }
+            #printManifiestoArea {
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 80mm;
+                padding: 4mm;
+                background: white;
+                color: black;
+            }
+        }
+    </style>
+</head>
+<body class="bg-betesda-softgreen text-betesda-charcoal min-h-screen flex flex-col">
+
+    <!-- LOGIN SCREEN -->
+    <div id="loginScreen" class="fixed inset-0 z-50 bg-betesda-green flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl border-4 border-betesda-yellow p-8 w-full max-w-md space-y-6">
+            <div class="text-center space-y-2">
+                <div class="bg-betesda-softgreen w-16 h-16 mx-auto rounded-2xl flex items-center justify-center border-2 border-betesda-green shadow-inner">
+                    <i class="fa-solid fa-hand-holding-heart text-3xl text-betesda-green"></i>
+                </div>
+                <h1 class="text-2xl font-extrabold text-betesda-green uppercase">ÓPTICA BETESDA</h1>
+                <p class="text-xs text-slate-500 font-medium">Control de Acceso al Módulo</p>
+            </div>
+            <form onsubmit="event.preventDefault(); handleLogin();" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-betesda-green uppercase mb-1">Usuario</label>
+                    <input type="text" id="loginUser" required class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-2xl p-3 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-betesda-green uppercase mb-1">Contraseña</label>
+                    <input type="password" id="loginPass" required class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-2xl p-3 text-sm">
+                </div>
+                <button type="submit" class="w-full bg-betesda-green text-white font-bold py-3 rounded-2xl shadow-lg">Iniciar Sesión</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- APP CONTAINER -->
+    <div id="appContainer" class="flex flex-col min-h-screen hidden">
+        <!-- HEADER -->
+        <header class="bg-betesda-green text-white shadow-md border-b-4 border-betesda-yellow sticky top-0 z-40">
+            <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap justify-between items-center gap-3">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-white p-2 rounded-xl border border-betesda-yellow">
+                        <i class="fa-solid fa-hand-holding-heart text-xl text-betesda-green"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base font-extrabold text-white uppercase">BETESDA <span class="text-[10px] bg-betesda-yellow text-betesda-darkgreen px-2 py-0.5 rounded-full">ÓPTICA</span></h1>
+                        <p class="text-[10px] text-betesda-lightgreen font-medium">Rutas Logísticas, Envío a Taller Central y Traspasos entre Sucursales</p>
+                    </div>
+                </div>
+
+                <!-- SELECTOR DE SUCURSAL ACTIVA -->
+                <div class="flex items-center gap-3 flex-wrap">
+                    <div class="bg-betesda-darkgreen/80 border border-betesda-yellow/50 px-3 py-1.5 rounded-xl flex items-center gap-2">
+                        <i class="fa-solid fa-store text-betesda-yellow text-xs"></i>
+                        <span class="text-[10px] text-betesda-lightgreen font-bold uppercase hidden sm:inline">Sucursal Activa:</span>
+                        <select id="headerSucursalSelect" onchange="cambiarSucursalActiva(this.value)" class="bg-white text-betesda-darkgreen text-xs font-extrabold rounded-lg px-2.5 py-1 outline-none border border-betesda-yellow cursor-pointer">
+                        </select>
+                        <span id="sucursalLockedBadge" class="hidden text-[10px] font-extrabold text-betesda-yellow uppercase tracking-wide"></span>
+                    </div>
+
+                    <div class="text-right hidden sm:block">
+                        <span id="navUserName" class="block text-xs font-bold text-betesda-yellow">Admin</span>
+                        <span id="navUserRole" class="block text-[10px] text-betesda-lightgreen">Administrador</span>
+                    </div>
+                    <button onclick="logout()" class="bg-betesda-darkgreen hover:bg-rose-700 text-white text-xs font-semibold px-3 py-1.5 rounded-xl transition border border-betesda-yellow/40 flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-power-off text-betesda-yellow"></i> <span>Salir</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="flex-grow flex flex-col md:flex-row max-w-[1600px] w-full mx-auto">
+            <!-- BARRA LATERAL UNIFICADA (ORDEN 1 AL 13) -->
+            <aside id="sidebar" onmouseenter="expandSidebar()" onmouseleave="startSidebarTimer()" class="w-full md:w-16 transition-all duration-300 ease-in-out bg-white border-r border-betesda-lightgreen p-3 space-y-2 shrink-0 overflow-y-auto z-30">
+                <div class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider px-2 mb-2 whitespace-nowrap">Navegación</div>
+                <a href="index.html" data-module="index.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-barcode text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">1. Registro de Productos</span>
+                </a>
+                <a href="catalogo_micas.html" data-module="catalogo_micas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-glasses text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">2. Catálogo Micas</span>
+                </a>
+                <a href="servicios.html" data-module="servicios.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-screwdriver-wrench text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">3. Gestión de Servicios</span>
+                </a>
+                <a href="inventario.html" data-module="inventario.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-file-invoice-dollar text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">4. Registro de Facturas</span>
+                </a>
+                <a href="etiquetado.html" data-module="etiquetado.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-tags text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">5. Etiquetado Rápido</span>
+                </a>
+                <a href="existencias.html" data-module="existencias.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-boxes-stacked text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">6. Existencia / Inventario</span>
+                </a>
+                <a href="entrada_directa.html" data-module="entrada_directa.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-sliders text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">7. Entrada / Ajuste</span>
+                </a>
+                <a href="ventas.html" data-module="ventas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-cash-register text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">8. Punto de Venta</span>
+                </a>
+                <a href="taller.html" data-module="taller.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-hammer text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">9. Módulo Taller</span>
+                </a>
+                <a href="sucursales.html" data-module="sucursales.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-store text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">10. Gestión de Sucursales</span>
+                </a>
+                <a href="rutas.html" data-module="rutas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition bg-betesda-lightgreen/60 text-betesda-darkgreen border-2 border-betesda-green whitespace-nowrap">
+                    <i class="fa-solid fa-route text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">11. Rutas y Traslado</span>
+                </a>
+                <a href="historial.html" data-module="historial.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-clock-rotate-left text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">12. Historial Auditoría</span>
+                </a>
+                <a href="loggin.html" data-module="loggin.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-users-gear text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">13. Gestión de Usuarios</span>
+                </a>
+            </aside>
+
+            <!-- MAIN CONTENT -->
+            <main class="flex-grow p-4 sm:p-6 space-y-6 overflow-y-auto">
+                
+                <!-- BANNER SUPERIOR DE LOGÍSTICA -->
+                <div class="bg-white rounded-3xl shadow-sm border border-betesda-lightgreen p-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                    <div class="flex items-start gap-3">
+                        <div class="bg-betesda-softgreen p-3 rounded-2xl border border-betesda-lightgreen text-betesda-green shrink-0">
+                            <i class="fa-solid fa-truck-fast text-xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-extrabold text-betesda-darkgreen uppercase">Control de Rutas, Taller Central y Traspasos</h2>
+                            <p class="text-xs text-slate-600 mt-0.5">
+                                Coordina los envíos de <strong>trabajos RX hacia el Taller en Matriz</strong> (sin alterar el stock de la sucursal), retornos a sucursales y <strong>traspasos de inventario</strong> entre almacenes con control de recepción.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap shrink-0 w-full lg:w-auto justify-end">
+                        <button onclick="sincronizarPendientesTaller()" class="bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold px-3.5 py-2.5 rounded-2xl text-xs border border-amber-300 transition flex items-center gap-1.5" title="Detectar notas con mica pendientes de traslado a Taller Matriz">
+                            <i class="fa-solid fa-rotate text-betesda-gold"></i> Sincronizar Trabajos RX
+                        </button>
+                        <button onclick="abrirModalNuevaRuta()" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold px-4 py-2.5 rounded-2xl text-xs shadow transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-plus text-betesda-yellow"></i> Nueva Orden de Ruta
+                        </button>
+                    </div>
+                </div>
+
+                <!-- TARJETAS DE RESUMEN -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-white rounded-3xl p-4 border border-betesda-lightgreen shadow-sm flex items-center justify-between">
+                        <div>
+                            <span class="text-[11px] font-bold text-slate-400 uppercase">En Preparación</span>
+                            <div id="statPreparacion" class="text-2xl font-extrabold text-amber-600 mt-1">0</div>
+                            <span class="text-[10px] text-slate-400">Listos para salir</span>
+                        </div>
+                        <div class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-box-open"></i>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-3xl p-4 border border-betesda-lightgreen shadow-sm flex items-center justify-between">
+                        <div>
+                            <span class="text-[11px] font-bold text-slate-400 uppercase">En Ruta / Tránsito</span>
+                            <div id="statEnRuta" class="text-2xl font-extrabold text-sky-600 mt-1">0</div>
+                            <span class="text-[10px] text-slate-400">En traslado activo</span>
+                        </div>
+                        <div class="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-route"></i>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-3xl p-4 border border-betesda-lightgreen shadow-sm flex items-center justify-between">
+                        <div>
+                            <span class="text-[11px] font-bold text-slate-400 uppercase">Trabajos RX a Taller</span>
+                            <div id="statTrabajosTaller" class="text-2xl font-extrabold text-betesda-green mt-1">0</div>
+                            <span class="text-[10px] text-slate-400">Sucursales → Matriz</span>
+                        </div>
+                        <div class="w-11 h-11 rounded-2xl bg-betesda-softgreen text-betesda-green flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-hammer"></i>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-3xl p-4 border border-betesda-lightgreen shadow-sm flex items-center justify-between">
+                        <div>
+                            <span class="text-[11px] font-bold text-slate-400 uppercase">Entregados / Recibidos</span>
+                            <div id="statEntregados" class="text-2xl font-extrabold text-emerald-600 mt-1">0</div>
+                            <span class="text-[10px] text-slate-400">Completados</span>
+                        </div>
+                        <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-circle-check"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BANDEJA RÁPIDA DE TRABAJOS RX PENDIENTES DE ENVÍO A TALLER MATRIZ -->
+                <div id="panelAlertasRX" class="bg-amber-50/80 rounded-3xl border-2 border-betesda-yellow p-4 space-y-3 hidden">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="bg-betesda-yellow text-betesda-darkgreen text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase">Centralización Taller Matriz</span>
+                            <h3 class="text-xs font-extrabold text-betesda-darkgreen uppercase">Notas de Venta con Mica de Sucursales pendientes de envío a Taller (Matriz)</h3>
+                        </div>
+                        <span id="contadorAlertasRX" class="text-xs font-extrabold text-amber-800">0 notas</span>
+                    </div>
+                    <div id="listaAlertasRX" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5"></div>
+                </div>
+
+                <!-- FILTROS Y LISTADO DE RUTAS -->
+                <div class="bg-white rounded-3xl shadow-sm border border-betesda-lightgreen p-4 space-y-4">
+                    <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+                        <h3 class="text-xs font-extrabold text-betesda-green uppercase flex items-center gap-2">
+                            <i class="fa-solid fa-clipboard-list text-betesda-yellow"></i> Bitácora de Órdenes de Ruta y Traslados
+                        </h3>
+                        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                            <div class="relative flex-grow sm:w-56">
+                                <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                                    <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                                </span>
+                                <input type="text" id="filtroBusquedaRuta" oninput="renderRutas()" placeholder="Folio, nota, mensajero, producto..." class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl pl-9 pr-3 py-2 text-xs font-medium outline-none focus:border-betesda-green">
+                            </div>
+                            <select id="filtroTipoRuta" onchange="renderRutas()" class="bg-slate-50 border-2 border-betesda-lightgreen rounded-xl px-3 py-2 text-xs font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                                <option value="TODOS">Todos los tipos</option>
+                                <option value="Envío RX a Taller Matriz">Envío RX a Taller Matriz</option>
+                                <option value="Retorno Trabajo Terminado">Retorno Trabajo Terminado</option>
+                                <option value="Traspaso de Inventario">Traspaso de Inventario</option>
+                                <option value="Ruta de Cobranza / Insumos">Ruta de Cobranza / Insumos</option>
+                            </select>
+                            <select id="filtroEstatusRuta" onchange="renderRutas()" class="bg-slate-50 border-2 border-betesda-lightgreen rounded-xl px-3 py-2 text-xs font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                                <option value="TODOS">Todos los estatus</option>
+                                <option value="Preparando">Preparando</option>
+                                <option value="En Ruta">En Ruta</option>
+                                <option value="Recibido">Recibido</option>
+                                <option value="Cancelada">Cancelada</option>
+                            </select>
+                            <select id="filtroSucursalRuta" onchange="renderRutas()" class="bg-slate-50 border-2 border-betesda-lightgreen rounded-xl px-3 py-2 text-xs font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                                <option value="TODAS">Origen / Destino...</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="gridRutas" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAL CREAR ORDEN DE RUTA -->
+    <div id="modalNuevaRuta" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl shadow-2xl border-4 border-betesda-yellow p-6 w-full max-w-3xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-betesda-lightgreen pb-2">
+                <h3 class="text-base font-extrabold text-betesda-green uppercase flex items-center gap-2">
+                    <i class="fa-solid fa-route text-betesda-yellow"></i> Generar Orden de Ruta / Traslado
+                </h3>
+                <button onclick="cerrarModalNuevaRuta()" class="text-slate-400 hover:text-slate-600 font-bold text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <form id="formNuevaRuta" onsubmit="event.preventDefault(); guardarOrdenRuta();" class="space-y-4 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Tipo de Movimiento *</label>
+                        <select id="rutaTipo" onchange="ajustarPorTipoRuta()" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                            <option value="Envío RX a Taller Matriz">Envío RX a Taller Matriz</option>
+                            <option value="Retorno Trabajo Terminado">Retorno Trabajo Terminado</option>
+                            <option value="Traspaso de Inventario">Traspaso de Inventario</option>
+                            <option value="Ruta de Cobranza / Insumos">Ruta de Cobranza / Insumos</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Sucursal Origen *</label>
+                        <select id="rutaOrigen" onchange="cargarOpcionesArticulosRuta()" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Sucursal Destino *</label>
+                        <select id="rutaDestino" onchange="cargarOpcionesArticulosRuta()" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Mensajero / Chofer / Responsable *</label>
+                        <input type="text" id="rutaMensajero" required placeholder="Nombre quien traslada" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-medium outline-none focus:border-betesda-green">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Prioridad</label>
+                        <select id="rutaPrioridad" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                            <option value="Normal">Normal</option>
+                            <option value="Urgente">Urgente (Entrega Hoy)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Estatus Inicial</label>
+                        <select id="rutaEstatusInicial" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                            <option value="En Ruta">En Ruta (Sale ahora)</option>
+                            <option value="Preparando">Preparando (Pendiente de salida)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- AGREGAR ITEMS / NOTAS A LA RUTA -->
+                <div class="bg-betesda-softgreen p-3.5 rounded-2xl border border-betesda-lightgreen space-y-3">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <span class="text-[11px] font-extrabold text-betesda-darkgreen uppercase flex items-center gap-1.5">
+                            <i class="fa-solid fa-boxes-packing text-betesda-green"></i> Paquetes / Notas / Productos incluidos en la Ruta
+                        </span>
+                        <label id="chkDescontarStockWrapper" class="flex items-center gap-1.5 text-[11px] font-bold text-betesda-darkgreen cursor-pointer">
+                            <input type="checkbox" id="rutaMoverInventario" class="accent-betesda-green">
+                            <span>Mover stock entre almacenes al recibir (solo traspasos)</span>
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <div class="sm:col-span-6">
+                            <select id="selectItemExistenciaRuta" class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 text-xs font-medium outline-none focus:border-betesda-green">
+                                <option value="">-- Seleccionar según el tipo de movimiento --</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <input type="number" id="inputCantItemRuta" min="1" value="1" placeholder="Cant." class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 text-xs font-bold text-center outline-none focus:border-betesda-green">
+                        </div>
+                        <div class="sm:col-span-4">
+                            <button type="button" onclick="agregarItemDesdeSelector()" class="w-full bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold rounded-xl px-3 py-2 text-xs shadow transition flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-plus text-betesda-yellow"></i> Agregar a Lista
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1 border-t border-betesda-lightgreen/70">
+                        <div class="sm:col-span-3">
+                            <input type="text" id="manualCodigoRuta" placeholder="Folio Nota / Código" class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 text-xs font-mono outline-none focus:border-betesda-green">
+                        </div>
+                        <div class="sm:col-span-5">
+                            <input type="text" id="manualDescRuta" placeholder="Descripción (Ej. Sobre RX Juan Pérez + Armazón)" class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 text-xs outline-none focus:border-betesda-green">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <input type="number" id="manualCantRuta" min="1" value="1" class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 text-xs font-bold text-center outline-none focus:border-betesda-green">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <button type="button" onclick="agregarItemManualRuta()" class="w-full bg-slate-700 hover:bg-slate-800 text-white font-bold rounded-xl px-2 py-2 text-xs transition">
+                                + Manual
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-betesda-lightgreen overflow-hidden">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-[10px] font-extrabold text-slate-600 uppercase">
+                                <tr>
+                                    <th class="p-2">Folio / Código</th>
+                                    <th class="p-2">Descripción</th>
+                                    <th class="p-2 text-center">Cant.</th>
+                                    <th class="p-2 text-center">Tipo</th>
+                                    <th class="p-2 text-center">Quitar</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyItemsNuevaRuta" class="divide-y divide-slate-100">
+                                <tr><td colspan="5" class="p-4 text-center text-slate-400 italic">Aún no hay paquetes o productos en esta orden de ruta.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Observaciones / Instrucciones de Entrega</label>
+                    <input type="text" id="rutaNotas" placeholder="Ej. Entregar directo en mesa de biselado en Matriz / Recoger efectivo de corte" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-medium outline-none focus:border-betesda-green">
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-betesda-lightgreen">
+                    <button type="button" onclick="cerrarModalNuevaRuta()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2.5 rounded-xl">Cancelar</button>
+                    <button type="submit" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold px-5 py-2.5 rounded-xl shadow flex items-center gap-1.5">
+                        <i class="fa-solid fa-paper-plane text-betesda-yellow"></i> Registrar Orden de Ruta
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ÁREA OCULTA PARA IMPRESIÓN DE MANIFIESTO TÉRMICO 80MM -->
+    <div id="printManifiestoArea" class="hidden font-mono text-[11px] leading-tight text-black"></div>
+
+    <!-- TOAST -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-betesda-darkgreen text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2 transition-all transform translate-y-24 opacity-0 z-50 text-xs border-2 border-betesda-yellow">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-betesda-yellow"></i>
+        <span id="toastMessage" class="font-bold"></span>
+    </div>
+
+    <script>
+        const ALL_MODULES = [
+            { id: 'index.html', label: '1. Registro de Productos' },
+            { id: 'catalogo_micas.html', label: '2. Catálogo Micas' },
+            { id: 'servicios.html', label: '3. Gestión de Servicios' },
+            { id: 'inventario.html', label: '4. Registro de Facturas' },
+            { id: 'etiquetado.html', label: '5. Etiquetado Rápido' },
+            { id: 'existencias.html', label: '6. Existencia / Inventario' },
+            { id: 'entrada_directa.html', label: '7. Entrada / Ajuste' },
+            { id: 'ventas.html', label: '8. Punto de Venta' },
+            { id: 'taller.html', label: '9. Módulo Taller' },
+            { id: 'sucursales.html', label: '10. Gestión de Sucursales' },
+            { id: 'rutas.html', label: '11. Rutas y Traslado' },
+            { id: 'historial.html', label: '12. Historial Auditoría' },
+            { id: 'loggin.html', label: '13. Gestión de Usuarios' }
+        ];
+
+        const MATRIZ_DEFAULT = {
+            id: 'SUC-001',
+            clave: 'SUC-001',
+            nombre: 'Matriz',
+            direccion: 'PENSAMIENTOS 201, COL REFORMA OAXACA DE JUAREZ CP.68050',
+            telefono: '9515010993',
+            encargado: 'Administrador General',
+            horario: 'L-V 8:00 AM - 8:00 PM | S 8:00 AM - 2:00 PM',
+            prefijoNota: 'NOTA',
+            estatus: 'Activa',
+            esMatriz: true
+        };
+
+        let defaultAdmin = {
+            user: 'Admin',
+            pass: 'Alex150515',
+            role: 'Administrador',
+            sucursalId: 'TODAS',
+            modulos: ALL_MODULES.map(m => m.id)
+        };
+
+        function escapeHTML(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function esUsuarioAdministrador(userObj) {
+            if (!userObj) return false;
+            const u = String(userObj.user || '').trim().toLowerCase();
+            const r = String(userObj.role || '').trim().toLowerCase();
+            const s = String(userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || '').trim().toUpperCase();
+            return u === 'admin' || r.includes('administrador') || s === 'TODAS' || s === 'ALL' || userObj.accesoGlobalSucursales === true;
+        }
+
+        function esEncargadoDeSucursal(userObj) {
+            if (!userObj) return false;
+            const r = String(userObj.role || userObj.rol || userObj.puesto || '').trim().toLowerCase();
+            return r.includes('encargado') || r.includes('encargada') || r.includes('gerente') || r.includes('jefe');
+        }
+
+        function obtenerSucursalAsignadaUsuario(userObj) {
+            if (!userObj) return null;
+            const rawId = userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || userObj.sucursalNombre || '';
+            if (!rawId || ['TODAS', 'ALL'].includes(String(rawId).trim().toUpperCase())) {
+                return null;
+            }
+            const found = sucursalesDB.find(s =>
+                String(s.id).toLowerCase() === String(rawId).toLowerCase() ||
+                String(s.clave || '').toLowerCase() === String(rawId).toLowerCase() ||
+                String(s.nombre || '').toLowerCase() === String(rawId).toLowerCase()
+            );
+            return found ? found.id : null;
+        }
+
+        function obtenerSucursalEfectivaUsuario(userObj = currentUser) {
+            if (userObj && !esUsuarioAdministrador(userObj)) {
+                const asignada = obtenerSucursalAsignadaUsuario(userObj);
+                if (asignada) return asignada;
+            }
+            return sucursalActivaId;
+        }
+
+        function normalizarFolioRuta(valor) {
+            return String(valor || '').trim().toUpperCase();
+        }
+
+        function construirClaveUnicaNota(sucId, folio) {
+            return `${String(sucId || 'SUC-001').trim().toUpperCase()}::${normalizarFolioRuta(folio)}`;
+        }
+
+        function tieneRutaActivaParaFolio(folio, tipoEspecifico = null, sucId = null) {
+            const target = normalizarFolioRuta(folio);
+            if (!target) return false;
+            const targetSuc = sucId ? String(sucId).trim().toUpperCase() : null;
+            const rutasActuales = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            return rutasActuales.some(r => {
+                if (!r || r.estatus === 'Cancelada') return false;
+                if (r.estatus !== 'Preparando' && r.estatus !== 'En Ruta') return false;
+                if (tipoEspecifico && String(r.tipo || '') !== String(tipoEspecifico)) return false;
+                return (r.items || []).some(it => {
+                    const matchFolio = normalizarFolioRuta(it.codigo || it.folio || it.nota) === target;
+                    if (!matchFolio) return false;
+                    if (!targetSuc) return true;
+                    const itemSuc = String(it.sucursalId || r.origenId || '').trim().toUpperCase();
+                    return !itemSuc || itemSuc === targetSuc;
+                });
+            });
+        }
+
+        let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
+        let usersDB = (storedUsers && storedUsers.length > 0) ? storedUsers : [defaultAdmin];
+        let sucursalesDB = JSON.parse(localStorage.getItem('opti_betesda_sucursales')) || [];
+        let rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+        let sucursalActivaId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa') || 'SUC-001';
+        let currentUser = null;
+        let sidebarTimer = null;
+        let itemsNuevaRuta = [];
+
+        window.onload = function() {
+            inicializarBaseSucursales();
+            checkSession();
+            renderSelectorSucursalHeader();
+            renderFiltrosSucursalRuta();
+            detectarTrabajosRXPendientes(false);
+            actualizarEstadisticasRutas();
+            renderRutas();
+        };
+
+        function inicializarBaseSucursales() {
+            const eliminadas = new Set((JSON.parse(localStorage.getItem('opti_betesda_sucursales_eliminadas')) || []).map(x => String(x).trim().toUpperCase()));
+            const rawSuc = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
+            if (!Array.isArray(rawSuc) || rawSuc.length === 0) {
+                sucursalesDB = [{ ...MATRIZ_DEFAULT }];
+            } else {
+                sucursalesDB = rawSuc.filter(s => {
+                    if (!s) return false;
+                    const idU = String(s.id || '').trim().toUpperCase();
+                    const clU = String(s.clave || '').trim().toUpperCase();
+                    return idU === 'SUC-001' || (!eliminadas.has(idU) && (!clU || !eliminadas.has(clU)));
+                });
+                if (!sucursalesDB.some(s => s.id === 'SUC-001')) {
+                    sucursalesDB.unshift({ ...MATRIZ_DEFAULT });
+                }
+            }
+            localStorage.setItem('opti_betesda_sucursales', JSON.stringify(sucursalesDB));
+
+            if (!sucursalesDB.some(s => s.id === sucursalActivaId)) {
+                sucursalActivaId = 'SUC-001';
+                sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+            }
+        }
+
+        function startSidebarTimer() {
+            clearTimeout(sidebarTimer);
+            sidebarTimer = setTimeout(() => { collapseSidebar(); }, 3000);
+        }
+
+        function expandSidebar() {
+            clearTimeout(sidebarTimer);
+            const sidebar = document.getElementById('sidebar');
+            if (!sidebar) return;
+            sidebar.classList.remove('md:w-16');
+            sidebar.classList.add('md:w-64');
+            sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('hidden', 'opacity-0'); el.classList.add('inline-block', 'opacity-100'); });
+        }
+
+        function collapseSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            if (!sidebar) return;
+            sidebar.classList.remove('md:w-64');
+            sidebar.classList.add('md:w-16');
+            sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('inline-block', 'opacity-100'); el.classList.add('hidden', 'opacity-0'); });
+        }
+
+        function checkSession() {
+            const savedSession = sessionStorage.getItem('opti_betesda_session');
+            if (savedSession) {
+                currentUser = JSON.parse(savedSession);
+                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
+                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
+                    usersDB = freshUsers;
+                    const synced = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
+                    if (synced) {
+                        currentUser = { ...currentUser, ...synced };
+                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
+                    }
+                }
+
+                const currentPage = window.location.pathname.split('/').pop() || 'rutas.html';
+                const permitidos = Array.isArray(currentUser?.modulos) ? currentUser.modulos : [];
+
+                if (permitidos.length > 0 && !permitidos.includes(currentPage)) {
+                    window.location.href = permitidos[0];
+                    return;
+                }
+
+                if (!esUsuarioAdministrador(currentUser)) {
+                    const asignadaId = obtenerSucursalAsignadaUsuario(currentUser);
+                    if (asignadaId) {
+                        sucursalActivaId = asignadaId;
+                        sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                        localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                    }
+                }
+
+                document.getElementById('loginScreen').classList.add('hidden');
+                document.getElementById('appContainer').classList.remove('hidden');
+                if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
+                if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
+
+                aplicarPermisosMenu();
+                startSidebarTimer();
+            } else {
+                currentUser = null;
+                document.getElementById('loginScreen').classList.remove('hidden');
+                document.getElementById('appContainer').classList.add('hidden');
+            }
+        }
+
+        function aplicarPermisosMenu() {
+            const sidebarLinks = document.querySelectorAll('#sidebar a[data-module]');
+            const permitidos = Array.isArray(currentUser?.modulos) ? currentUser.modulos : [];
+            sidebarLinks.forEach(link => {
+                const moduleName = link.getAttribute('data-module');
+                if (permitidos.includes(moduleName)) {
+                    link.style.display = '';
+                } else {
+                    link.style.display = 'none';
+                }
+            });
+        }
+
+        function handleLogin() {
+            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
+            if (Array.isArray(freshUsers) && freshUsers.length > 0) usersDB = freshUsers;
+            const u = document.getElementById('loginUser').value.trim();
+            const p = document.getElementById('loginPass').value.trim();
+            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
+
+            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
+                found = defaultAdmin;
+            }
+
+            if (found) {
+                currentUser = found;
+                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
+                if (!esUsuarioAdministrador(currentUser)) {
+                    const asignadaId = obtenerSucursalAsignadaUsuario(currentUser);
+                    if (asignadaId) {
+                        sucursalActivaId = asignadaId;
+                        sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                        localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                    }
+                }
+                checkSession();
+                renderSelectorSucursalHeader();
+                detectarTrabajosRXPendientes(false);
+                actualizarEstadisticasRutas();
+                renderRutas();
+                showToast("Bienvenido", "success");
+            } else {
+                showToast("Usuario o contraseña incorrectos", "error");
+            }
+        }
+
+        function logout() {
+            sessionStorage.removeItem('opti_betesda_session');
+            checkSession();
+        }
+
+        function renderSelectorSucursalHeader() {
+            const select = document.getElementById('headerSucursalSelect');
+            const badge = document.getElementById('sucursalLockedBadge');
+            if (!select) return;
+
+            const esAdmin = !currentUser || esUsuarioAdministrador(currentUser);
+            if (!esAdmin) {
+                const asignadaId = obtenerSucursalAsignadaUsuario(currentUser);
+                if (asignadaId) sucursalActivaId = asignadaId;
+            }
+
+            const disponibles = esAdmin
+                ? sucursalesDB.filter(s => s.estatus === 'Activa' || s.id === sucursalActivaId)
+                : sucursalesDB.filter(s => s.id === sucursalActivaId);
+
+            select.innerHTML = '';
+            (disponibles.length > 0 ? disponibles : sucursalesDB.filter(s => s.id === sucursalActivaId)).forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.id;
+                opt.textContent = `${s.clave} - ${s.nombre}`;
+                if (s.id === sucursalActivaId) opt.selected = true;
+                select.appendChild(opt);
+            });
+
+            select.disabled = !esAdmin;
+            select.classList.toggle('opacity-90', !esAdmin);
+            select.classList.toggle('cursor-not-allowed', !esAdmin);
+            select.classList.toggle('cursor-pointer', esAdmin);
+            if (badge) {
+                badge.textContent = !esAdmin ? '· Asignada' : '';
+                badge.classList.toggle('hidden', esAdmin);
+            }
+        }
+
+        function cambiarSucursalActiva(nuevaId) {
+            if (!esUsuarioAdministrador(currentUser)) {
+                renderSelectorSucursalHeader();
+                showToast("Tu usuario tiene sucursal asignada; no puedes cambiar de sucursal.", "error");
+                return;
+            }
+            sucursalActivaId = nuevaId;
+            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+            const suc = sucursalesDB.find(s => s.id === nuevaId);
+            detectarTrabajosRXPendientes(false);
+            actualizarEstadisticasRutas();
+            renderRutas();
+            if (suc) {
+                showToast(`Operando ahora en: ${suc.nombre} (${suc.clave})`, "success");
+            }
+        }
+
+        function renderFiltrosSucursalRuta() {
+            const select = document.getElementById('filtroSucursalRuta');
+            if (!select) return;
+            const prevVal = select.value;
+            select.innerHTML = '<option value="TODAS">Origen / Destino...</option>';
+            sucursalesDB.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.id;
+                opt.textContent = `${s.clave} - ${s.nombre}`;
+                select.appendChild(opt);
+            });
+            if (Array.from(select.options).some(o => o.value === prevVal)) {
+                select.value = prevVal;
+            }
+        }
+
+        function esVentaConMica(venta) {
+            if (!venta) return false;
+            return (venta.items || []).some(i =>
+                String(i.tipo || '').toLowerCase().includes('mica') ||
+                String(i.categoria || '').toLowerCase().includes('mica') ||
+                String(i.nombre || i.descripcion || '').toLowerCase().includes('mica') ||
+                String(i.nombre || i.descripcion || '').toLowerCase().includes('monofocal') ||
+                String(i.nombre || i.descripcion || '').toLowerCase().includes('bifocal') ||
+                String(i.nombre || i.descripcion || '').toLowerCase().includes('progresivo') ||
+                Boolean(i.rx)
+            ) || Boolean(venta.rx || venta.receta || venta.graduacion || venta.requiereFlujoTaller);
+        }
+
+        function detectarTrabajosRXPendientes(notificar = true) {
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            const ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            const panel = document.getElementById('panelAlertasRX');
+            const listaDiv = document.getElementById('listaAlertasRX');
+            const contador = document.getElementById('contadorAlertasRX');
+            if (!panel || !listaDiv) return;
+
+            const esAdmin = !currentUser || esUsuarioAdministrador(currentUser);
+            const sucEfectiva = obtenerSucursalEfectivaUsuario(currentUser);
+            const verTodasEnMatriz = esAdmin || sucEfectiva === 'SUC-001';
+
+            const clavesYaEnRutaActiva = new Set();
+            rutasDB.forEach(r => {
+                if (!r || r.estatus === 'Cancelada') return;
+                if (r.estatus !== 'Preparando' && r.estatus !== 'En Ruta') return;
+                if (r.tipo === 'Envío RX a Taller Matriz') {
+                    (r.items || []).forEach(it => {
+                        const cod = normalizarFolioRuta(it.codigo);
+                        if (cod) {
+                            const s = String(it.sucursalId || r.origenId || 'SUC-001').trim().toUpperCase();
+                            clavesYaEnRutaActiva.add(construirClaveUnicaNota(s, cod));
+                        }
+                    });
+                }
+            });
+
+            const pendientes = ventas.filter(v => {
+                if (!v || v.cancelada) return false;
+                const sucVenta = String(v.sucursalId || 'SUC-001').trim().toUpperCase();
+
+                // Notas originadas en Matriz ya están en el taller central; no se acumulan para envío a taller
+                if (sucVenta === 'SUC-001') return false;
+
+                if (!verTodasEnMatriz && sucVenta !== String(sucEfectiva).trim().toUpperCase()) return false;
+
+                const folio = normalizarFolioRuta(v.folio || v.nota);
+                if (!folio) return false;
+
+                const claveComp = construirClaveUnicaNota(sucVenta, folio);
+                if (clavesYaEnRutaActiva.has(claveComp)) return false;
+
+                const estTaller = String(v.estadoTaller || '').trim().toLowerCase();
+                const yaProcesada = v.tallerTerminado === true ||
+                    v.recibidoEnMatriz === true ||
+                    v.enviadoATallerRuta === true ||
+                    ['en espera', 'entregado', 'en taller', 'aceptada en matriz', 'en ruta', 'listo', 'terminado', 'terminado en matriz', 'listo para entrega', 'pendiente de entrega'].includes(estTaller);
+
+                if (yaProcesada) return false;
+
+                return esVentaConMica(v);
+            });
+
+            if (pendientes.length === 0) {
+                panel.classList.add('hidden');
+                if (notificar) showToast("No hay notas RX pendientes de envío a Taller Matriz.", "info");
+                return;
+            }
+
+            panel.classList.remove('hidden');
+            contador.textContent = `${pendientes.length} nota(s) en espera`;
+            listaDiv.innerHTML = '';
+
+            pendientes.forEach(v => {
+                const folio = v.folio || v.nota || 'S/F';
+                const sucId = v.sucursalId || 'SUC-002';
+                const sucOrigen = sucursalesDB.find(s => s.id === sucId) || { id: sucId, nombre: v.sucursalNombre || 'Sucursal' };
+                const cliente = v.cliente || v.paciente || 'Cliente General';
+
+                listaDiv.innerHTML += `
+                    <div class="bg-white rounded-2xl p-3 border border-amber-300 shadow-sm flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="font-mono text-[11px] font-extrabold text-betesda-green">${escapeHTML(folio)}</span>
+                                <span class="text-[10px] bg-slate-100 text-slate-700 font-bold px-2 py-0.5 rounded-full">${escapeHTML(sucOrigen.nombre)} → Matriz</span>
+                            </div>
+                            <div class="text-xs font-bold text-betesda-darkgreen truncate mt-0.5">${escapeHTML(cliente)}</div>
+                            <div class="text-[10px] text-slate-400">${escapeHTML(v.fecha || '')}</div>
+                        </div>
+                        <button onclick="despacharNotaRXAMatriz('${escapeHTML(folio)}', '${escapeHTML(sucOrigen.id)}')" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold px-3 py-2 rounded-xl text-[11px] shrink-0 shadow transition flex items-center gap-1">
+                            <i class="fa-solid fa-paper-plane text-betesda-yellow"></i> Crear Ruta
+                        </button>
+                    </div>
+                `;
+            });
+
+            if (notificar) {
+                showToast(`Se detectaron ${pendientes.length} notas RX pendientes de envío a Taller Matriz.`, "success");
+            }
+        }
+
+        function sincronizarPendientesTaller() {
+            detectarTrabajosRXPendientes(true);
+        }
+
+        function despacharNotaRXAMatriz(folio, origenId) {
+            const ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            const venta = ventas.find(v => normalizarFolioRuta(v.folio || v.nota) === normalizarFolioRuta(folio) && (!origenId || (v.sucursalId || 'SUC-001') === origenId));
+
+            abrirModalNuevaRuta();
+            document.getElementById('rutaTipo').value = 'Envío RX a Taller Matriz';
+            document.getElementById('rutaOrigen').value = origenId;
+            document.getElementById('rutaDestino').value = 'SUC-001';
+            document.getElementById('rutaPrioridad').value = 'Urgente';
+            document.getElementById('rutaMoverInventario').checked = false;
+
+            const cliente = venta ? (venta.cliente || venta.paciente || 'Cliente') : 'Paciente';
+            itemsNuevaRuta = [{
+                codigo: folio,
+                sucursalId: origenId || 'SUC-001',
+                descripcion: `Trabajo RX / Mica - ${cliente}`,
+                cantidad: 1,
+                tipo: 'Trabajo RX'
+            }];
+            renderTablaItemsNuevaRuta();
+            cargarOpcionesArticulosRuta();
+        }
+
+        function actualizarEstadisticasRutas() {
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            const preparando = rutasDB.filter(r => r.estatus === 'Preparando').length;
+            const enRuta = rutasDB.filter(r => r.estatus === 'En Ruta').length;
+            const trabajosTaller = rutasDB.filter(r => r.tipo === 'Envío RX a Taller Matriz' && r.estatus !== 'Cancelada').length;
+            const entregados = rutasDB.filter(r => r.estatus === 'Recibido').length;
+
+            document.getElementById('statPreparacion').textContent = preparando;
+            document.getElementById('statEnRuta').textContent = enRuta;
+            document.getElementById('statTrabajosTaller').textContent = trabajosTaller;
+            document.getElementById('statEntregados').textContent = entregados;
+        }
+
+        function puedeConfirmarRecepcionEnRuta(ruta) {
+            if (!ruta || !currentUser) return false;
+            const origenId = String(ruta.origenId || '').trim().toUpperCase();
+            const destinoId = String(ruta.destinoId || '').trim().toUpperCase();
+            if (!destinoId || origenId === destinoId) return false;
+
+            if (esUsuarioAdministrador(currentUser)) {
+                return true;
+            }
+
+            if (!esEncargadoDeSucursal(currentUser)) {
+                return false;
+            }
+
+            const sucAsignada = String(obtenerSucursalAsignadaUsuario(currentUser) || '').trim().toUpperCase();
+            const sucEfectiva = String(obtenerSucursalEfectivaUsuario(currentUser) || '').trim().toUpperCase();
+            const sucReceptora = sucAsignada || sucEfectiva;
+
+            if (!sucReceptora || sucReceptora === origenId) {
+                return false;
+            }
+
+            return sucReceptora === destinoId;
+        }
+
+        function renderRutas() {
+            inicializarBaseSucursales();
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            const grid = document.getElementById('gridRutas');
+            if (!grid) return;
+
+            const query = (document.getElementById('filtroBusquedaRuta')?.value || '').toLowerCase().trim();
+            const tipoFiltro = document.getElementById('filtroTipoRuta')?.value || 'TODOS';
+            const estatusFiltro = document.getElementById('filtroEstatusRuta')?.value || 'TODOS';
+            const sucFiltro = document.getElementById('filtroSucursalRuta')?.value || 'TODAS';
+
+            const esAdmin = !currentUser || esUsuarioAdministrador(currentUser);
+            const sucEfectiva = obtenerSucursalEfectivaUsuario(currentUser);
+
+            let lista = rutasDB.filter(r => {
+                if (!esAdmin && r.origenId !== sucEfectiva && r.destinoId !== sucEfectiva) {
+                    return false;
+                }
+                if (tipoFiltro !== 'TODOS' && r.tipo !== tipoFiltro) return false;
+                if (estatusFiltro !== 'TODOS' && r.estatus !== estatusFiltro) return false;
+                if (sucFiltro !== 'TODAS' && r.origenId !== sucFiltro && r.destinoId !== sucFiltro) return false;
+
+                if (query) {
+                    const matchFolio = (r.folio || '').toLowerCase().includes(query);
+                    const matchMensajero = (r.mensajero || '').toLowerCase().includes(query);
+                    const matchNotas = (r.notas || '').toLowerCase().includes(query);
+                    const matchItems = (r.items || []).some(it =>
+                        (it.codigo || '').toLowerCase().includes(query) ||
+                        (it.descripcion || '').toLowerCase().includes(query)
+                    );
+                    return matchFolio || matchMensajero || matchNotas || matchItems;
+                }
+                return true;
+            });
+
+            if (lista.length === 0) {
+                grid.innerHTML = `<div class="col-span-full p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-300">No hay órdenes de ruta registradas con los filtros actuales.</div>`;
+                return;
+            }
+
+            grid.innerHTML = '';
+
+            lista.slice().reverse().forEach(r => {
+                const sucOrigActual = sucursalesDB.find(s => s.id === r.origenId);
+                const sucDestActual = sucursalesDB.find(s => s.id === r.destinoId);
+                const nombreOrig = sucOrigActual ? sucOrigActual.nombre : r.origenNombre;
+                const nombreDest = sucDestActual ? sucDestActual.nombre : r.destinoNombre;
+
+                let badgeEstatus = '';
+                if (r.estatus === 'Preparando') {
+                    badgeEstatus = `<span class="bg-amber-100 text-amber-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border border-amber-200">En espera de ruta</span>`;
+                } else if (r.estatus === 'En Ruta') {
+                    badgeEstatus = `<span class="bg-sky-100 text-sky-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border border-sky-200 flex items-center gap-1"><i class="fa-solid fa-truck-fast"></i> En Ruta</span>`;
+                } else if (r.estatus === 'Recibido') {
+                    badgeEstatus = `<span class="bg-emerald-100 text-betesda-green text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border border-emerald-200"><i class="fa-solid fa-check"></i> Recibido</span>`;
+                } else {
+                    badgeEstatus = `<span class="bg-rose-100 text-rose-700 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border border-rose-200">Cancelada</span>`;
+                }
+
+                const badgePrioridad = r.prioridad === 'Urgente'
+                    ? `<span class="bg-rose-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">URGENTE</span>`
+                    : '';
+
+                const itemsHtml = (r.items || []).map(it => `
+                    <div class="flex justify-between items-center text-[11px] py-1 border-b border-slate-100 last:border-b-0">
+                        <div class="truncate pr-2">
+                            <span class="font-mono font-bold text-betesda-green">${escapeHTML(it.codigo || 'S/C')}</span>
+                            <span class="text-slate-700"> - ${escapeHTML(it.descripcion)}</span>
+                        </div>
+                        <span class="font-mono font-extrabold text-betesda-darkgreen shrink-0">x${escapeHTML(it.cantidad)}</span>
+                    </div>
+                `).join('');
+
+                let accionesBtn = '';
+                if (r.estatus === 'Preparando') {
+                    accionesBtn = `
+                        <button onclick="cambiarEstatusRuta('${escapeHTML(r.id)}', 'En Ruta')" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-3 py-1.5 rounded-xl text-xs shadow transition flex items-center gap-1">
+                            <i class="fa-solid fa-truck"></i> Despachar Ruta
+                        </button>
+                    `;
+                } else if (r.estatus === 'En Ruta') {
+                    if (puedeConfirmarRecepcionEnRuta(r)) {
+                        accionesBtn = `
+                            <button onclick="confirmarRecepcionRuta('${escapeHTML(r.id)}')" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold px-3 py-1.5 rounded-xl text-xs shadow transition flex items-center gap-1">
+                                <i class="fa-solid fa-circle-check text-betesda-yellow"></i> Confirmar Recepción
+                            </button>
+                        `;
+                    } else {
+                        const sucUsu = obtenerSucursalEfectivaUsuario(currentUser);
+                        const esMismaQueEnvia = String(sucUsu || '').toUpperCase() === String(r.origenId || '').toUpperCase() && !esUsuarioAdministrador(currentUser);
+                        const msgBloqueo = esMismaQueEnvia
+                            ? `Envía ${escapeHTML(nombreOrig)} · Confirma ${escapeHTML(nombreDest)}`
+                            : `Solo Encargado de ${escapeHTML(nombreDest)} o Admin`;
+                        accionesBtn = `
+                            <span class="bg-slate-100 text-slate-500 font-bold px-2.5 py-1.5 rounded-xl text-[11px] border border-slate-200 flex items-center gap-1" title="Solo encargados de la sucursal que recibe (${escapeHTML(nombreDest)}) o administradores pueden confirmar recepción">
+                                <i class="fa-solid fa-lock text-slate-400"></i> ${msgBloqueo}
+                            </span>
+                        `;
+                    }
+                }
+
+                grid.innerHTML += `
+                    <div class="bg-white rounded-3xl border-2 ${r.estatus === 'En Ruta' ? 'border-sky-400' : 'border-betesda-lightgreen'} p-4 flex flex-col justify-between space-y-3 shadow-sm hover:shadow-md transition">
+                        <div class="space-y-2.5">
+                            <div class="flex justify-between items-start gap-2">
+                                <div>
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <span class="font-mono text-xs font-extrabold text-betesda-green bg-betesda-softgreen px-2 py-0.5 rounded-lg border border-betesda-lightgreen">${escapeHTML(r.folio)}</span>
+                                        ${badgeEstatus}
+                                        ${badgePrioridad}
+                                    </div>
+                                    <div class="text-xs font-extrabold text-betesda-darkgreen mt-1.5">${escapeHTML(r.tipo)}</div>
+                                </div>
+                                <button onclick="imprimirManifiestoRuta('${escapeHTML(r.id)}')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 rounded-xl text-xs border border-slate-200" title="Imprimir pase de ruta 80mm">
+                                    <i class="fa-solid fa-print"></i>
+                                </button>
+                            </div>
+
+                            <div class="bg-betesda-softgreen p-2.5 rounded-2xl border border-betesda-lightgreen flex items-center justify-between text-xs font-extrabold text-betesda-darkgreen">
+                                <span class="truncate max-w-[42%]"><i class="fa-solid fa-store text-betesda-green mr-1"></i>${escapeHTML(nombreOrig)}</span>
+                                <i class="fa-solid fa-arrow-right-long text-betesda-gold"></i>
+                                <span class="truncate max-w-[42%] text-right"><i class="fa-solid fa-location-dot text-betesda-green mr-1"></i>${escapeHTML(nombreDest)}</span>
+                            </div>
+
+                            <div class="text-[11px] text-slate-600 space-y-1">
+                                <div><i class="fa-solid fa-user-check text-betesda-green w-4"></i> Mensajero: <strong>${escapeHTML(r.mensajero)}</strong></div>
+                                <div><i class="fa-solid fa-clock text-slate-400 w-4"></i> Salida: <span>${escapeHTML(r.fechaCreacion)}</span></div>
+                                ${r.fechaRecepcion ? `<div class="text-emerald-700"><i class="fa-solid fa-check-double w-4"></i> Recibido: <strong>${escapeHTML(r.fechaRecepcion)}</strong> (${escapeHTML(r.recibidoPor || 'Sistema')})</div>` : ''}
+                                ${r.notas ? `<div class="text-slate-500 italic"><i class="fa-solid fa-note-sticky w-4"></i> "${escapeHTML(r.notas)}"</div>` : ''}
+                            </div>
+
+                            <div class="bg-slate-50 rounded-2xl p-2.5 border border-slate-200 max-h-36 overflow-y-auto">
+                                <div class="text-[10px] font-extrabold text-slate-400 uppercase mb-1">Contenido (${(r.items || []).length} partida/s):</div>
+                                ${itemsHtml}
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                            <div>
+                                ${r.estatus !== 'Recibido' && r.estatus !== 'Cancelada' ? `
+                                    <button onclick="cambiarEstatusRuta('${escapeHTML(r.id)}', 'Cancelada')" class="text-[11px] font-bold text-rose-600 hover:underline">Cancelar</button>
+                                ` : `<span class="text-[10px] text-slate-400">Creada por: ${escapeHTML(r.creadoPor || 'Admin')}</span>`}
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                ${accionesBtn}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function abrirModalNuevaRuta() {
+            inicializarBaseSucursales();
+            itemsNuevaRuta = [];
+            renderTablaItemsNuevaRuta();
+
+            const selOrigen = document.getElementById('rutaOrigen');
+            const selDestino = document.getElementById('rutaDestino');
+            selOrigen.innerHTML = '';
+            selDestino.innerHTML = '';
+
+            const esAdmin = !currentUser || esUsuarioAdministrador(currentUser);
+            const sucEfectiva = obtenerSucursalEfectivaUsuario(currentUser);
+            const origenesDisponibles = esAdmin
+                ? sucursalesDB.filter(s => s.estatus === 'Activa' || s.id === sucEfectiva)
+                : sucursalesDB.filter(s => s.id === sucEfectiva);
+
+            (origenesDisponibles.length > 0 ? origenesDisponibles : sucursalesDB.filter(s => s.id === sucEfectiva)).forEach(s => {
+                const optO = document.createElement('option');
+                optO.value = s.id;
+                optO.textContent = `${s.clave} - ${s.nombre}`;
+                if (s.id === sucEfectiva) optO.selected = true;
+                selOrigen.appendChild(optO);
+            });
+            selOrigen.disabled = !esAdmin;
+
+            sucursalesDB.filter(s => s.estatus === 'Activa').forEach(s => {
+                const optD = document.createElement('option');
+                optD.value = s.id;
+                optD.textContent = `${s.clave} - ${s.nombre}`;
+                if (s.id === 'SUC-001' && sucEfectiva !== 'SUC-001') optD.selected = true;
+                selDestino.appendChild(optD);
+            });
+
+            document.getElementById('rutaMensajero').value = '';
+            document.getElementById('rutaNotas').value = '';
+            document.getElementById('rutaPrioridad').value = 'Normal';
+            document.getElementById('rutaEstatusInicial').value = 'En Ruta';
+
+            ajustarPorTipoRuta();
+            cargarOpcionesArticulosRuta();
+            document.getElementById('modalNuevaRuta').classList.remove('hidden');
+        }
+
+        function cerrarModalNuevaRuta() {
+            document.getElementById('modalNuevaRuta').classList.add('hidden');
+        }
+
+        function ajustarPorTipoRuta() {
+            const tipo = document.getElementById('rutaTipo').value;
+            const chkMover = document.getElementById('rutaMoverInventario');
+            const selOrigen = document.getElementById('rutaOrigen');
+            const selDestino = document.getElementById('rutaDestino');
+            const esAdmin = !currentUser || esUsuarioAdministrador(currentUser);
+
+            if (tipo === 'Envío RX a Taller Matriz') {
+                selDestino.value = 'SUC-001';
+                if (esAdmin && selOrigen.value === 'SUC-001') {
+                    const otraSuc = sucursalesDB.find(s => s.id !== 'SUC-001' && s.estatus === 'Activa');
+                    if (otraSuc) selOrigen.value = otraSuc.id;
+                }
+                chkMover.checked = false;
+            } else if (tipo === 'Retorno Trabajo Terminado') {
+                if (esAdmin) {
+                    selOrigen.value = 'SUC-001';
+                    if (selDestino.value === 'SUC-001') {
+                        const otraSuc = sucursalesDB.find(s => s.id !== 'SUC-001' && s.estatus === 'Activa');
+                        if (otraSuc) selDestino.value = otraSuc.id;
+                    }
+                }
+                chkMover.checked = false;
+            } else if (tipo === 'Traspaso de Inventario') {
+                chkMover.checked = true;
+            } else {
+                chkMover.checked = false;
+            }
+
+            cargarOpcionesArticulosRuta();
+        }
+
+        function cargarOpcionesArticulosRuta() {
+            const origenId = String(document.getElementById('rutaOrigen')?.value || '').trim().toUpperCase();
+            const destinoId = String(document.getElementById('rutaDestino')?.value || '').trim().toUpperCase();
+            const tipoRuta = document.getElementById('rutaTipo')?.value || '';
+            const select = document.getElementById('selectItemExistenciaRuta');
+            if (!select) return;
+
+            const existencias = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || [];
+            const ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            const ordenesTaller = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
+            const rutasActuales = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+
+            select.innerHTML = '<option value="">-- Seleccionar según el tipo de movimiento --</option>';
+
+            const esEnvioTaller = tipoRuta === 'Envío RX a Taller Matriz';
+            const esRetornoTaller = tipoRuta === 'Retorno Trabajo Terminado';
+            const esTraspaso = tipoRuta === 'Traspaso de Inventario';
+            const esCobranzaInsumos = tipoRuta === 'Ruta de Cobranza / Insumos';
+
+            const estadoTerminadoTaller = new Set();
+            ordenesTaller.forEach(o => {
+                if (!o || !o.nota) return;
+                const sucOrd = String(o.sucursalId || 'SUC-001').trim().toUpperCase();
+                const claveComp = construirClaveUnicaNota(sucOrd, o.nota);
+                const est = String(o.estadoTaller || o.estado || '').trim().toLowerCase();
+                const terminado = o.tallerTerminado === true || ['terminado', 'terminado en matriz', 'en espera de envío', 'listo para retorno', 'listo', 'en espera'].includes(est);
+                if (terminado) {
+                    estadoTerminadoTaller.add(claveComp);
+                }
+            });
+
+            if (esEnvioTaller || esRetornoTaller) {
+                let notasFiltradas = [];
+
+                if (esEnvioTaller) {
+                    // Matriz no requiere envío RX a taller hacia sí misma
+                    if (origenId && origenId !== 'SUC-001') {
+                        notasFiltradas = ventas.filter(v => {
+                            if (!v || v.cancelada || !(v.folio || v.nota)) return false;
+                            const sucVenta = String(v.sucursalId || 'SUC-001').trim().toUpperCase();
+                            if (sucVenta !== origenId) return false;
+
+                            const folioRaw = v.folio || v.nota;
+                            const claveComp = construirClaveUnicaNota(sucVenta, folioRaw);
+                            const estVenta = String(v.estadoTaller || '').trim().toLowerCase();
+                            const yaProcesada = v.tallerTerminado === true ||
+                                v.recibidoEnMatriz === true ||
+                                v.enviadoATallerRuta === true ||
+                                ['en espera', 'entregado', 'en taller', 'aceptada en matriz', 'en ruta', 'listo', 'terminado', 'terminado en matriz', 'listo para entrega', 'pendiente de entrega'].includes(estVenta) ||
+                                estadoTerminadoTaller.has(claveComp);
+
+                            if (yaProcesada) return false;
+                            if (tieneRutaActivaParaFolio(folioRaw, tipoRuta, sucVenta)) return false;
+
+                            return esVentaConMica(v);
+                        });
+                    }
+                }
+
+                if (esRetornoTaller) {
+                    // Retorno de trabajo terminado no aplica cuando la sucursal origen es Matriz (SUC-001)
+                    if (origenId && origenId !== 'SUC-001') {
+                        const foliosYaRetornados = new Set();
+                        rutasActuales.forEach(r => {
+                            if (r && r.estatus !== 'Cancelada' && r.tipo === 'Retorno Trabajo Terminado') {
+                                (r.items || []).forEach(it => {
+                                    const f = normalizarFolioRuta(it.codigo || it.folio || it.nota);
+                                    if (f) {
+                                        const s = String(it.sucursalId || r.destinoId || 'SUC-001').trim().toUpperCase();
+                                        foliosYaRetornados.add(construirClaveUnicaNota(s, f));
+                                    }
+                                });
+                            }
+                        });
+
+                        notasFiltradas = ventas.filter(v => {
+                            if (!v || v.cancelada || !(v.folio || v.nota)) return false;
+                            const sucVenta = String(v.sucursalId || 'SUC-001').trim().toUpperCase();
+                            if (sucVenta === 'SUC-001') return false;
+                            if (destinoId && sucVenta !== destinoId) return false;
+                            if (v.retornadoASucursal === true) return false;
+
+                            const claveComp = construirClaveUnicaNota(sucVenta, v.folio || v.nota);
+                            const estVenta = String(v.estadoTaller || '').trim().toLowerCase();
+                            if (['entregado', 'pendiente de entrega', 'listo para entrega', 'listo en sucursal', 'recibido en sucursal', 'terminado en sucursal'].includes(estVenta) || foliosYaRetornados.has(claveComp)) {
+                                return false;
+                            }
+
+                            return v.tallerTerminado === true ||
+                                ['terminado', 'terminado en matriz', 'en espera de envío', 'listo para retorno', 'listo', 'en espera'].includes(estVenta) ||
+                                estadoTerminadoTaller.has(claveComp);
+                        });
+                    }
+                }
+
+                const ultimasNotas = notasFiltradas.slice(-30).reverse();
+                const grpNotas = document.createElement('optgroup');
+                grpNotas.label = esEnvioTaller
+                    ? 'Notas RX Pendientes de Envío a Taller'
+                    : 'Trabajos RX Terminados Listos para Retorno';
+
+                if (ultimasNotas.length === 0) {
+                    const optEmpty = document.createElement('option');
+                    optEmpty.value = '';
+                    optEmpty.disabled = true;
+                    optEmpty.textContent = esEnvioTaller
+                        ? (origenId === 'SUC-001' ? 'No aplica en Matriz (SUC-001)' : 'No hay notas RX pendientes de envío en la sucursal origen')
+                        : (origenId === 'SUC-001' ? 'No aplica retorno cuando el origen es Matriz (SUC-001)' : 'No hay trabajos RX terminados pendientes de retorno');
+                    grpNotas.appendChild(optEmpty);
+                } else {
+                    ultimasNotas.forEach(v => {
+                        const folio = v.folio || v.nota || 'NOTA';
+                        const cliente = v.cliente || v.paciente || 'Cliente';
+                        const opt = document.createElement('option');
+                        opt.value = JSON.stringify({
+                            codigo: folio,
+                            sucursalId: v.sucursalId || origenId || 'SUC-001',
+                            descripcion: esRetornoTaller ? `Retorno RX Terminado - ${cliente}` : `Nota RX - ${cliente}`,
+                            tipo: 'Trabajo RX',
+                            maxCant: 1
+                        });
+                        opt.textContent = `[RX] ${folio} - ${cliente}`;
+                        grpNotas.appendChild(opt);
+                    });
+                }
+                select.appendChild(grpNotas);
+            }
+
+            if (esTraspaso || esCobranzaInsumos) {
+                const stockOrigen = existencias.filter(e =>
+                    String(e.sucursalId || 'SUC-001').trim().toUpperCase() === origenId && (parseInt(e.cantidad) || 0) > 0
+                );
+
+                const grpProd = document.createElement('optgroup');
+                grpProd.label = esTraspaso
+                    ? 'Inventario de Sucursal Origen para Traspaso'
+                    : 'Insumos / Productos Disponibles en Origen';
+
+                if (stockOrigen.length === 0) {
+                    const optEmpty = document.createElement('option');
+                    optEmpty.value = '';
+                    optEmpty.disabled = true;
+                    optEmpty.textContent = 'Sin existencias disponibles en la sucursal origen';
+                    grpProd.appendChild(optEmpty);
+                } else {
+                    stockOrigen.forEach(p => {
+                        const marca = p.marca || p.marcaNombre || '';
+                        const modelo = p.modelo || p.modeloNombre || p.nombre || p.descripcion || '';
+                        const codigo = p.codigo || p.barcode || p.sku || `${marca || 'PROD'}-${modelo || 'ITEM'}`;
+                        const desc = `${marca} ${modelo}`.trim() || codigo;
+                        const disp = parseInt(p.cantidad) || 0;
+                        const opt = document.createElement('option');
+                        opt.value = JSON.stringify({
+                            codigo,
+                            marca,
+                            modelo,
+                            descripcion: desc,
+                            tipo: 'Producto',
+                            maxCant: disp
+                        });
+                        opt.textContent = `[STOCK: ${disp}] ${codigo} - ${desc}`;
+                        grpProd.appendChild(opt);
+                    });
+                }
+                select.appendChild(grpProd);
+            }
+        }
+
+        function agregarItemDesdeSelector() {
+            const select = document.getElementById('selectItemExistenciaRuta');
+            const cant = parseInt(document.getElementById('inputCantItemRuta').value) || 1;
+            if (!select.value) {
+                showToast("Selecciona un producto o nota de la lista", "error");
+                return;
+            }
+            const data = JSON.parse(select.value);
+            if (data.tipo === 'Producto' && data.maxCant && cant > data.maxCant) {
+                showToast(`Stock máximo disponible en origen: ${data.maxCant} pzs`, "error");
+                return;
+            }
+
+            itemsNuevaRuta.push({
+                codigo: data.codigo,
+                sucursalId: data.sucursalId || document.getElementById('rutaOrigen').value || 'SUC-001',
+                marca: data.marca || '',
+                modelo: data.modelo || '',
+                descripcion: data.descripcion,
+                cantidad: cant,
+                tipo: data.tipo
+            });
+            renderTablaItemsNuevaRuta();
+            select.value = '';
+            document.getElementById('inputCantItemRuta').value = 1;
+        }
+
+        function agregarItemManualRuta() {
+            const codigo = document.getElementById('manualCodigoRuta').value.trim().toUpperCase() || 'PAQ';
+            const desc = document.getElementById('manualDescRuta').value.trim();
+            const cant = parseInt(document.getElementById('manualCantRuta').value) || 1;
+
+            if (!desc) {
+                showToast("Escribe la descripción del paquete o trabajo", "error");
+                return;
+            }
+
+            itemsNuevaRuta.push({
+                codigo,
+                sucursalId: document.getElementById('rutaOrigen').value || 'SUC-001',
+                descripcion: desc,
+                cantidad: cant,
+                tipo: 'Manual'
+            });
+            renderTablaItemsNuevaRuta();
+            document.getElementById('manualCodigoRuta').value = '';
+            document.getElementById('manualDescRuta').value = '';
+            document.getElementById('manualCantRuta').value = 1;
+        }
+
+        function quitarItemNuevaRuta(idx) {
+            itemsNuevaRuta.splice(idx, 1);
+            renderTablaItemsNuevaRuta();
+        }
+
+        function renderTablaItemsNuevaRuta() {
+            const tbody = document.getElementById('tbodyItemsNuevaRuta');
+            if (!tbody) return;
+
+            if (itemsNuevaRuta.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-400 italic">Aún no hay paquetes o productos en esta orden de ruta.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = '';
+            itemsNuevaRuta.forEach((it, idx) => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="p-2 font-mono font-bold text-betesda-green">${escapeHTML(it.codigo)}</td>
+                        <td class="p-2 font-medium text-slate-700">${escapeHTML(it.descripcion)}</td>
+                        <td class="p-2 text-center font-mono font-extrabold">${escapeHTML(it.cantidad)}</td>
+                        <td class="p-2 text-center"><span class="bg-slate-100 px-2 py-0.5 rounded-full text-[10px] font-bold">${escapeHTML(it.tipo)}</span></td>
+                        <td class="p-2 text-center">
+                            <button type="button" onclick="quitarItemNuevaRuta(${idx})" class="text-rose-600 hover:text-rose-800 font-bold"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function generarFolioUnicoRuta(rutasLista) {
+            let maxNum = 0;
+            (rutasLista || []).forEach(r => {
+                const match = String(r?.folio || '').match(/RUT-(\d+)/i);
+                if (match) {
+                    const n = parseInt(match[1], 10);
+                    if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+                }
+            });
+            return `RUT-${String(maxNum + 1).padStart(4, '0')}`;
+        }
+
+        function guardarOrdenRuta() {
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            const tipo = document.getElementById('rutaTipo').value;
+            const origenId = document.getElementById('rutaOrigen').value;
+            const destinoId = document.getElementById('rutaDestino').value;
+            const mensajero = document.getElementById('rutaMensajero').value.trim();
+            const prioridad = document.getElementById('rutaPrioridad').value;
+            const estatus = document.getElementById('rutaEstatusInicial').value;
+            const notas = document.getElementById('rutaNotas').value.trim();
+            const esTraspasoStock = tipo === 'Traspaso de Inventario' && document.getElementById('rutaMoverInventario').checked;
+
+            if (!origenId || !destinoId || !mensajero) {
+                showToast("Completa origen, destino y mensajero", "error");
+                return;
+            }
+            if (origenId === destinoId) {
+                showToast("La sucursal de origen y destino deben ser distintas", "error");
+                return;
+            }
+            if (itemsNuevaRuta.length === 0) {
+                showToast("Agrega al menos un paquete, nota o producto a la ruta", "error");
+                return;
+            }
+
+            if (estatus === 'En Ruta' && itemsNuevaRuta.some(it => !String(it.codigo || it.descripcion || '').trim())) {
+                showToast("No se puede marcar En Ruta sin partidas válidas", "error");
+                return;
+            }
+
+            const sucOrigen = sucursalesDB.find(s => s.id === origenId) || { id: origenId, nombre: origenId };
+            const sucDestino = sucursalesDB.find(s => s.id === destinoId) || { id: destinoId, nombre: destinoId };
+            const folio = generarFolioUnicoRuta(rutasDB);
+            const ahora = new Date().toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+            const foliosIncluidos = itemsNuevaRuta.map(it => normalizarFolioRuta(it.codigo)).filter(Boolean);
+
+            const nuevaOrden = {
+                id: `RUTA_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                folio,
+                tipo,
+                origenId: sucOrigen.id,
+                origenNombre: sucOrigen.nombre,
+                destinoId: sucDestino.id,
+                destinoNombre: sucDestino.nombre,
+                mensajero,
+                prioridad,
+                estatus,
+                notas,
+                moverInventario: esTraspasoStock,
+                folios: foliosIncluidos,
+                items: [...itemsNuevaRuta],
+                fechaCreacion: ahora,
+                creadoPor: currentUser ? currentUser.user : 'Admin',
+                fechaRecepcion: null,
+                recibidoPor: null
+            };
+
+            rutasDB.push(nuevaOrden);
+            localStorage.setItem('opti_betesda_rutas', JSON.stringify(rutasDB));
+
+            if (foliosIncluidos.length > 0) {
+                sincronizarEstadoVentasTallerPorRuta(nuevaOrden, estatus);
+            }
+
+            registrarAuditoriaRuta(`Creó orden de ruta ${folio} (${sucOrigen.nombre} -> ${sucDestino.nombre})`);
+            cerrarModalNuevaRuta();
+            detectarTrabajosRXPendientes(false);
+            actualizarEstadisticasRutas();
+            renderRutas();
+            showToast(`Orden de ruta ${folio} registrada correctamente`, "success");
+        }
+
+        function extraerNotasIndividualesDeRuta(ruta) {
+            const sucReferencia = ruta.tipo === 'Retorno Trabajo Terminado'
+                ? (ruta.destinoId || 'SUC-001')
+                : (ruta.origenId || 'SUC-001');
+
+            const mapaNotas = new Map();
+            (ruta.items || []).forEach(it => {
+                const rawCode = String(it?.codigo || it?.folio || it?.nota || '').trim();
+                if (!rawCode) return;
+                const esNotaRX = it.tipo === 'Trabajo RX' || /^NOTA/i.test(rawCode) || /^F-/i.test(rawCode) || it.tipo !== 'Producto';
+                if (!esNotaRX) return;
+
+                const folioNorm = normalizarFolioRuta(rawCode);
+                const sucNota = it.sucursalId || sucReferencia;
+                const clave = construirClaveUnicaNota(sucNota, folioNorm);
+                if (!mapaNotas.has(clave)) {
+                    mapaNotas.set(clave, {
+                        clave,
+                        folio: rawCode,
+                        folioNorm,
+                        sucursalId: sucNota,
+                        descripcion: it.descripcion || ''
+                    });
+                }
+            });
+            return Array.from(mapaNotas.values());
+        }
+
+        function sincronizarEstadoVentasTallerPorRuta(ruta, nuevoEstadoRuta) {
+            const notasIndividuales = extraerNotasIndividualesDeRuta(ruta);
+            if (notasIndividuales.length === 0) return;
+
+            const mapaPorClave = new Map(notasIndividuales.map(n => [n.clave, n]));
+            const mapaPorFolio = new Map();
+            notasIndividuales.forEach(n => {
+                if (!mapaPorFolio.has(n.folioNorm)) mapaPorFolio.set(n.folioNorm, []);
+                mapaPorFolio.get(n.folioNorm).push(n);
+            });
+
+            const esEnvioMatriz = ruta.tipo === 'Envío RX a Taller Matriz';
+            const esRetornoSucursal = ruta.tipo === 'Retorno Trabajo Terminado';
+            const esCancelada = nuevoEstadoRuta === 'Cancelada';
+            const esRecepcion = nuevoEstadoRuta === 'Recibido';
+            const esEnRutaActiva = nuevoEstadoRuta === 'En Ruta';
+
+            let ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            let ventasModificadas = false;
+
+            ventas = ventas.map(v => {
+                if (!v) return v;
+                const folioNorm = normalizarFolioRuta(v.folio || v.nota);
+                const sucVenta = v.sucursalId || 'SUC-001';
+                const claveComp = construirClaveUnicaNota(sucVenta, folioNorm);
+
+                let match = mapaPorClave.get(claveComp);
+                if (!match && mapaPorFolio.has(folioNorm)) {
+                    const candidatos = mapaPorFolio.get(folioNorm);
+                    if (candidatos.length === 1) match = candidatos[0];
+                }
+                if (!match) return v;
+
+                ventasModificadas = true;
+                const updated = { ...v };
+
+                if (esCancelada) {
+                    if (!v.recibidoEnMatriz) {
+                        updated.enviadoATallerRuta = false;
+                        updated.rutaFolio = null;
+                        updated.estadoRuta = 'En espera de ruta';
+                        if (updated.estadoTaller === 'En Ruta') {
+                            updated.estadoTaller = 'En Espera';
+                        }
+                    }
+                    return updated;
+                }
+
+                if (esEnRutaActiva) {
+                    updated.rutaFolio = ruta.folio;
+                    updated.estadoRuta = esEnvioMatriz ? 'En Ruta a Matriz' : esRetornoSucursal ? 'En Ruta a Sucursal' : 'En Ruta';
+                    if (esEnvioMatriz) {
+                        updated.enviadoATallerRuta = true;
+                        if (!updated.recibidoEnMatriz && (!updated.estadoTaller || updated.estadoTaller === 'En Espera' || updated.estadoTaller === 'Pendiente')) {
+                            updated.estadoTaller = 'En Ruta';
+                        }
+                    }
+                    return updated;
+                }
+
+                if (nuevoEstadoRuta === 'Preparando') {
+                    updated.rutaFolio = ruta.folio;
+                    updated.estadoRuta = 'En espera de ruta';
+                    if (esEnvioMatriz && !v.recibidoEnMatriz) {
+                        updated.enviadoATallerRuta = false;
+                    }
+                    return updated;
+                }
+
+                if (esRecepcion) {
+                    updated.rutaFolio = ruta.folio;
+                    updated.estadoRuta = esEnvioMatriz ? 'Recibido en Matriz' : esRetornoSucursal ? 'Recibido en Sucursal' : 'Recibido';
+                    if (esEnvioMatriz) {
+                        updated.enviadoATallerRuta = true;
+                        updated.recibidoEnMatriz = true;
+                        if (!updated.tallerTerminado) {
+                            updated.estadoTaller = 'En Taller';
+                        }
+                    } else if (esRetornoSucursal) {
+                        updated.retornadoASucursal = true;
+                        updated.estadoTaller = 'Listo para Entrega';
+                    }
+                    return updated;
+                }
+
+                return updated;
+            });
+
+            if (ventasModificadas) {
+                localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventas));
+            }
+
+            if (esEnvioMatriz && esRecepcion) {
+                let ordenesTaller = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
+                const ventasActualizadas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || ventas;
+
+                notasIndividuales.forEach(notaInfo => {
+                    const ventaMatch = ventasActualizadas.find(v => {
+                        const f = normalizarFolioRuta(v.folio || v.nota);
+                        const s = v.sucursalId || 'SUC-001';
+                        return construirClaveUnicaNota(s, f) === notaInfo.clave || (f === notaInfo.folioNorm && s === notaInfo.sucursalId);
+                    }) || ventasActualizadas.find(v => normalizarFolioRuta(v.folio || v.nota) === notaInfo.folioNorm);
+
+                    const sucOrigen = ventaMatch?.sucursalId || notaInfo.sucursalId || ruta.origenId || 'SUC-001';
+                    const sucObj = sucursalesDB.find(s => s.id === sucOrigen);
+                    const sucNombre = ventaMatch?.sucursalNombre || (sucObj ? sucObj.nombre : ruta.origenNombre || sucOrigen);
+                    const claveUnica = construirClaveUnicaNota(sucOrigen, notaInfo.folioNorm);
+
+                    const existenteIdx = ordenesTaller.findIndex(o => {
+                        if (!o) return false;
+                        const oClave = o.claveUnicaNota || construirClaveUnicaNota(o.sucursalId || 'SUC-001', o.nota || o.folio);
+                        return oClave === claveUnica;
+                    });
+
+                    const ordenBase = {
+                        id: existenteIdx !== -1 ? ordenesTaller[existenteIdx].id : `TALLER_${sucOrigen}_${notaInfo.folioNorm}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                        claveUnicaNota: claveUnica,
+                        nota: ventaMatch?.folio || ventaMatch?.nota || notaInfo.folio,
+                        folio: ventaMatch?.folio || ventaMatch?.nota || notaInfo.folio,
+                        sucursalId: sucOrigen,
+                        sucursalNombre: sucNombre,
+                        cliente: ventaMatch?.cliente || ventaMatch?.paciente || notaInfo.descripcion || 'Cliente General',
+                        telefono: ventaMatch?.telefono || '',
+                        items: ventaMatch?.items || [],
+                        rx: ventaMatch?.rx || ventaMatch?.receta || null,
+                        rutaFolio: ruta.folio,
+                        estadoRuta: 'Recibido en Matriz',
+                        recibidoEnMatriz: true,
+                        estadoTaller: 'En Taller',
+                        estado: 'En Taller',
+                        tallerTerminado: false,
+                        fechaRecepcionMatriz: ruta.fechaRecepcion || new Date().toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })
+                    };
+
+                    if (existenteIdx !== -1) {
+                        ordenesTaller[existenteIdx] = {
+                            ...ordenesTaller[existenteIdx],
+                            ...ordenBase,
+                            estadoTaller: 'En Taller',
+                            estado: 'En Taller',
+                            recibidoEnMatriz: true,
+                            tallerTerminado: false
+                        };
+                    } else {
+                        ordenesTaller.push(ordenBase);
+                    }
+                });
+
+                localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTaller));
+            } else if (esRetornoSucursal && esRecepcion) {
+                let ordenesTaller = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
+                let cambioRetorno = false;
+                ordenesTaller = ordenesTaller.map(o => {
+                    if (!o) return o;
+                    const f = normalizarFolioRuta(o.nota || o.folio);
+                    const s = o.sucursalId || 'SUC-001';
+                    const claveComp = construirClaveUnicaNota(s, f);
+                    if (!mapaPorClave.has(claveComp) && !mapaPorFolio.has(f)) return o;
+                    cambioRetorno = true;
+                    return {
+                        ...o,
+                        retornadoASucursal: true,
+                        estadoRuta: 'Recibido en Sucursal',
+                        estadoTaller: 'Listo para Entrega'
+                    };
+                });
+                if (cambioRetorno) {
+                    localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTaller));
+                }
+            }
+        }
+
+        function cambiarEstatusRuta(id, nuevoEstatus) {
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            const ruta = rutasDB.find(r => r.id === id);
+            if (!ruta) return;
+
+            if (nuevoEstatus === 'En Ruta') {
+                if (!ruta.origenId || !ruta.destinoId || ruta.origenId === ruta.destinoId || !Array.isArray(ruta.items) || ruta.items.length === 0) {
+                    showToast("La ruta necesita origen, destino distinto y al menos una partida para salir", "error");
+                    return;
+                }
+            }
+
+            ruta.estatus = nuevoEstatus;
+            localStorage.setItem('opti_betesda_rutas', JSON.stringify(rutasDB));
+            sincronizarEstadoVentasTallerPorRuta(ruta, nuevoEstatus);
+            registrarAuditoriaRuta(`Actualizó ruta ${ruta.folio} a estatus: ${nuevoEstatus}`);
+            detectarTrabajosRXPendientes(false);
+            actualizarEstadisticasRutas();
+            renderRutas();
+            showToast(`Ruta ${ruta.folio} marcada como ${nuevoEstatus}`, "info");
+        }
+
+        function coincideItemExistencia(ex, it) {
+            const codEx = String(ex.codigo || ex.barcode || ex.sku || '').trim().toUpperCase();
+            const codIt = String(it.codigo || '').trim().toUpperCase();
+            if (codEx && codIt && codEx === codIt) return true;
+
+            const marcaEx = String(ex.marca || ex.marcaNombre || '').trim().toLowerCase();
+            const modeloEx = String(ex.modelo || ex.modeloNombre || ex.nombre || ex.descripcion || '').trim().toLowerCase();
+            const marcaIt = String(it.marca || '').trim().toLowerCase();
+            const modeloIt = String(it.modelo || it.descripcion || '').trim().toLowerCase();
+
+            if (marcaEx && modeloEx && marcaIt && modeloIt) {
+                return marcaEx === marcaIt && modeloEx === modeloIt;
+            }
+            if (modeloEx && modeloIt && modeloEx === modeloIt) return true;
+            return false;
+        }
+
+        function confirmarRecepcionRuta(id) {
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            const ruta = rutasDB.find(r => r.id === id);
+            if (!ruta || ruta.estatus === 'Recibido') return;
+
+            if (!puedeConfirmarRecepcionEnRuta(ruta)) {
+                const sucUsu = obtenerSucursalEfectivaUsuario(currentUser);
+                const esMismaQueEnvia = String(sucUsu || '').toUpperCase() === String(ruta.origenId || '').toUpperCase() && !esUsuarioAdministrador(currentUser);
+                if (esMismaQueEnvia) {
+                    showToast(`No puedes confirmar la recepción desde ${ruta.origenNombre} (sucursal que envía); debe confirmar ${ruta.destinoNombre}.`, "error");
+                } else {
+                    showToast(`Solo encargados de ${ruta.destinoNombre} o administradores pueden confirmar la recepción.`, "error");
+                }
+                return;
+            }
+
+            if (!confirm(`¿Confirmar recepción física de la orden ${ruta.folio} en ${ruta.destinoNombre}?`)) return;
+
+            if (ruta.moverInventario && ruta.tipo === 'Traspaso de Inventario') {
+                let existencias = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || [];
+                (ruta.items || []).forEach(it => {
+                    if (it.tipo !== 'Producto') return;
+                    const cantSolicitada = parseInt(it.cantidad) || 0;
+                    if (cantSolicitada <= 0) return;
+
+                    const idxOrigen = existencias.findIndex(e =>
+                        (e.sucursalId || 'SUC-001') === ruta.origenId && coincideItemExistencia(e, it)
+                    );
+
+                    if (idxOrigen !== -1) {
+                        const actualOrig = parseInt(existencias[idxOrigen].cantidad) || 0;
+                        const cantReal = Math.min(actualOrig, cantSolicitada);
+                        if (cantReal <= 0) return;
+
+                        existencias[idxOrigen].cantidad = actualOrig - cantReal;
+
+                        const idxDestino = existencias.findIndex(e =>
+                            (e.sucursalId || 'SUC-001') === ruta.destinoId && coincideItemExistencia(e, it)
+                        );
+
+                        if (idxDestino !== -1) {
+                            existencias[idxDestino].cantidad = (parseInt(existencias[idxDestino].cantidad) || 0) + cantReal;
+                        } else {
+                            const { id: _oldId, ...restoItem } = existencias[idxOrigen];
+                            existencias.push({
+                                ...restoItem,
+                                id: `EXIST_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                                sucursalId: ruta.destinoId,
+                                sucursalNombre: ruta.destinoNombre,
+                                cantidad: cantReal
+                            });
+                        }
+                        registrarAuditoriaRuta(`Traspaso ${ruta.folio}: ${it.codigo || it.descripcion} (${cantReal} pzs) de ${ruta.origenNombre} a ${ruta.destinoNombre}`);
+                    }
+                });
+                localStorage.setItem('opti_betesda_existencias', JSON.stringify(existencias));
+            }
+
+            ruta.estatus = 'Recibido';
+            ruta.fechaRecepcion = new Date().toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+            ruta.recibidoPor = currentUser ? currentUser.user : 'Admin';
+
+            localStorage.setItem('opti_betesda_rutas', JSON.stringify(rutasDB));
+            sincronizarEstadoVentasTallerPorRuta(ruta, 'Recibido');
+            registrarAuditoriaRuta(`Confirmó recepción de ruta ${ruta.folio} en ${ruta.destinoNombre}`);
+            actualizarEstadisticasRutas();
+            renderRutas();
+            showToast(`Recepción de ${ruta.folio} confirmada con éxito`, "success");
+        }
+
+        function imprimirManifiestoRuta(id) {
+            const r = rutasDB.find(item => item.id === id);
+            if (!r) return;
+
+            const area = document.getElementById('printManifiestoArea');
+            const itemsRows = (r.items || []).map(it =>
+                `<div>${escapeHTML(it.codigo)} x${escapeHTML(it.cantidad)} - ${escapeHTML(it.descripcion)}</div>`
+            ).join('');
+
+            area.innerHTML = `
+                <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:6px; margin-bottom:6px;">
+                    <div style="font-weight:900; font-size:13px;">ÓPTICA BETESDA</div>
+                    <div style="font-weight:700;">PASE DE RUTA Y TRASLADO</div>
+                    <div style="font-size:12px; font-weight:900; margin-top:2px;">${escapeHTML(r.folio)}</div>
+                </div>
+                <div><strong>TIPO:</strong> ${escapeHTML(r.tipo)}</div>
+                <div><strong>ORIGEN:</strong> ${escapeHTML(r.origenNombre)}</div>
+                <div><strong>DESTINO:</strong> ${escapeHTML(r.destinoNombre)}</div>
+                <div><strong>MENSAJERO:</strong> ${escapeHTML(r.mensajero)}</div>
+                <div><strong>SALIDA:</strong> ${escapeHTML(r.fechaCreacion)}</div>
+                <div><strong>PRIORIDAD:</strong> ${escapeHTML(r.prioridad)}</div>
+                <div style="border-top:1px dashed #000; border-bottom:1px dashed #000; padding:6px 0; margin:6px 0;">
+                    <div style="font-weight:700; margin-bottom:3px;">DETALLE DE PAQUETES:</div>
+                    ${itemsRows}
+                </div>
+                ${r.notas ? `<div style="margin-bottom:8px;"><strong>OBS:</strong> ${escapeHTML(r.notas)}</div>` : ''}
+                <div style="margin-top:22px; text-align:center;">
+                    <div>__________________________</div>
+                    <div>Firma Entrega / Recepción</div>
+                </div>
+            `;
+
+            area.classList.remove('hidden');
+            window.print();
+            area.classList.add('hidden');
+        }
+
+        function registrarAuditoriaRuta(detalle) {
+            const auditoria = JSON.parse(localStorage.getItem('opti_betesda_auditoria')) || [];
+            auditoria.push({
+                fecha: new Date().toLocaleString('es-MX'),
+                usuario: currentUser ? currentUser.user : 'Admin',
+                modulo: 'Rutas y Traslados',
+                accion: detalle
+            });
+            localStorage.setItem('opti_betesda_auditoria', JSON.stringify(auditoria));
+        }
+
+        function showToast(msg, type = "success") {
+            const t = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            if (!t) return;
+            document.getElementById('toastMessage').textContent = msg;
+            if (icon) {
+                icon.className = type === "error"
+                    ? "fa-solid fa-circle-xmark text-rose-400"
+                    : type === "info"
+                        ? "fa-solid fa-circle-info text-sky-300"
+                        : "fa-solid fa-circle-check text-betesda-yellow";
+            }
+            t.classList.remove('translate-y-24', 'opacity-0');
+            t.classList.add('translate-y-0', 'opacity-100');
+            setTimeout(() => {
+                t.classList.remove('translate-y-0', 'opacity-100');
+                t.classList.add('translate-y-24', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
