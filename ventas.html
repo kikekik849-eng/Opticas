@@ -586,7 +586,7 @@
                     </div>
 
                     <div id="avisoTallerMatriz" class="bg-amber-50 border border-amber-300 p-3 rounded-2xl text-[11px] text-amber-900 hidden">
-                        <strong class="uppercase"><i class="fa-solid fa-hammer"></i> Taller Centralizado:</strong> Esta venta incluye mica y quedará <strong>En Espera</strong> hasta enviarse a ruta hacia taller en <strong>Sucursal Matriz</strong>.
+                        <strong class="uppercase"><i class="fa-solid fa-hammer"></i> Taller Centralizado:</strong> Esta venta incluye mica y quedará <strong>En espera de envío a Matriz</strong> hasta enviarse a ruta hacia taller en <strong>Sucursal Matriz</strong>.
                     </div>
 
                     <div id="contenedorFechaEntrega" class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2 hidden">
@@ -2085,6 +2085,13 @@
             ejecutarCobroVentaFinal(metodoPago, fechaEntrega || 'No aplica', tipoCobro, montoCobradoAhora, saldoPendiente);
         }
 
+        function obtenerEstadoTallerInicialVenta(sucId, tieneMicaVenta) {
+            if (!tieneMicaVenta) return 'Entregado';
+            return String(sucId || '').toUpperCase() === TALLER_MATRIZ.id
+                ? 'Aceptada en Matriz'
+                : 'En espera de envío a Matriz';
+        }
+
         function sincronizarOrdenTallerMatriz(ventaObj) {
             const tieneMicaVenta = (ventaObj.items || []).some(item => item.tipo === 'MICA' || item.rx) || Boolean(ventaObj.requiereFlujoTaller);
             if (!tieneMicaVenta) return;
@@ -2113,30 +2120,55 @@
                 return;
             }
 
+            const estadoActualTaller = ventaObj.estadoTaller || (idx >= 0 ? (ordenesTaller[idx].estadoTaller || ordenesTaller[idx].estado) : obtenerEstadoTallerInicialVenta(sucId, true));
+            const esTerminadaEnTaller = Boolean(ventaObj.tallerTerminado) || [
+                'Terminado',
+                'Terminado en Matriz',
+                'En espera de envío',
+                'Listo para retorno',
+                'En Ruta de Retorno',
+                'Listo para Entrega',
+                'Listo en Sucursal',
+                'Recibido en Sucursal',
+                'Terminado en Sucursal',
+                'Entregado'
+            ].includes(estadoActualTaller);
+
+            const registroBase = {
+                id: claveUnica,
+                claveUnicaNota: claveUnica,
+                nota: ventaObj.nota,
+                folio: ventaObj.nota,
+                sucursalId: sucId,
+                sucursalNombre: ventaObj.sucursalNombre || sucursalActiva.nombre,
+                tallerSucursalId: TALLER_MATRIZ.id,
+                tallerSucursalNombre: TALLER_MATRIZ.nombre,
+                fecha: ventaObj.fecha,
+                hora: ventaObj.hora,
+                fechaEntrega: ventaObj.fechaEntrega,
+                paciente: ventaObj.paciente,
+                telefono: ventaObj.telefono,
+                vendedor: ventaObj.vendedor,
+                estado: estadoActualTaller,
+                estadoTaller: estadoActualTaller,
+                tallerTerminado: esTerminadaEnTaller,
+                enviadoATallerRuta: Boolean(ventaObj.enviadoATallerRuta),
+                recibidoEnMatriz: Boolean(ventaObj.recibidoEnMatriz) || sucId === TALLER_MATRIZ.id,
+                retornadoASucursal: Boolean(ventaObj.retornadoASucursal) || sucId === TALLER_MATRIZ.id,
+                total: ventaObj.total,
+                saldoPendiente: ventaObj.saldoPendiente,
+                items: (ventaObj.items || []).map(i => ({ ...i }))
+            };
+
             if (idx >= 0) {
-                const estadoActualTaller = ventaObj.estadoTaller || ordenesTaller[idx].estadoTaller || ordenesTaller[idx].estado || 'En Taller';
                 ordenesTaller[idx] = {
                     ...ordenesTaller[idx],
-                    nota: ventaObj.nota,
-                    folio: ventaObj.nota,
-                    sucursalId: sucId,
-                    sucursalNombre: ventaObj.sucursalNombre || sucursalActiva.nombre,
-                    tallerSucursalId: TALLER_MATRIZ.id,
-                    tallerSucursalNombre: TALLER_MATRIZ.nombre,
-                    fecha: ventaObj.fecha,
-                    hora: ventaObj.hora,
-                    fechaEntrega: ventaObj.fechaEntrega,
-                    paciente: ventaObj.paciente,
-                    telefono: ventaObj.telefono,
-                    vendedor: ventaObj.vendedor,
-                    estado: estadoActualTaller,
-                    estadoTaller: estadoActualTaller,
-                    total: ventaObj.total,
-                    saldoPendiente: ventaObj.saldoPendiente,
-                    items: (ventaObj.items || []).map(i => ({ ...i }))
+                    ...registroBase
                 };
-                localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTaller));
+            } else {
+                ordenesTaller.unshift(registroBase);
             }
+            localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTaller));
         }
 
         function ejecutarCobroVentaFinal(metodoPago, fechaEntrega, tipoCobro, montoCobradoAhora, saldoPendiente) {
@@ -2171,7 +2203,11 @@
             });
 
             const tieneMicaVenta = carrito.some(item => item.tipo === 'MICA' || item.rx);
-            const estadoTallerInicial = tieneMicaVenta ? 'En Espera' : 'Entregado';
+            const esMatriz = sucursalActiva.id === TALLER_MATRIZ.id;
+            const estadoTallerInicial = obtenerEstadoTallerInicialVenta(sucursalActiva.id, tieneMicaVenta);
+            const estadoRutaInicial = tieneMicaVenta
+                ? (esMatriz ? 'En Matriz' : 'En espera de envío a Matriz')
+                : 'No aplica';
 
             const itemsSnapshot = carrito.map(it => ({
                 ...it,
@@ -2205,11 +2241,13 @@
                 montoDescuentoGlobal: montoDescGlobal,
                 total: totalFinalVenta,
                 estadoTaller: estadoTallerInicial,
+                estadoRuta: estadoRutaInicial,
+                tallerTerminado: !tieneMicaVenta,
                 requiereFlujoTaller: tieneMicaVenta,
                 flujoTallerCompletado: !tieneMicaVenta,
                 enviadoATallerRuta: false,
-                recibidoEnMatriz: false,
-                retornadoASucursal: false,
+                recibidoEnMatriz: tieneMicaVenta ? esMatriz : false,
+                retornadoASucursal: tieneMicaVenta ? esMatriz : false,
                 historialAbonos: [
                     { fecha: fechaStr, hora: horaStr, monto: montoCobradoAhora, metodo: metodoPago, notaAbono: 'Primer Pago / Anticipo' }
                 ],
@@ -2226,7 +2264,9 @@
 
             showToast(
                 tieneMicaVenta
-                    ? `Venta cobrada (${sucursalActiva.nombre}) · En Espera para ruta a Taller ${TALLER_MATRIZ.nombre}`
+                    ? (esMatriz
+                        ? `Venta cobrada en ${sucursalActiva.nombre} · Aceptada en Matriz para Taller`
+                        : `Venta cobrada (${sucursalActiva.nombre}) · En espera de envío a Matriz`)
                     : `¡Venta cobrada en ${sucursalActiva.nombre}!`,
                 "success"
             );
@@ -2307,7 +2347,9 @@
 
             const rutasActuales = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
             return rutasActuales.find(r => {
-                if (!r || r.estatus !== 'En Ruta') return false;
+                if (!r) return false;
+                const est = String(r.estatus || '').trim();
+                if (est !== 'En Ruta' && est !== 'Preparando') return false;
                 const foliosRuta = Array.isArray(r.folios) ? r.folios.map(normalizarFolioRutaVenta) : [];
                 const itemsMatch = (r.items || []).some(it =>
                     normalizarFolioRutaVenta(it.codigo || it.folio || it.nota) === target
@@ -2316,9 +2358,52 @@
             }) || null;
         }
 
+        function obtenerEtiquetaEstadoTallerVenta(v, tieneMica) {
+            if (v.cancelada) return 'Cancelado';
+            if (!tieneMica) return 'Entregado';
+
+            const estadoRaw = String(v.estadoTaller || '').trim();
+            if (estadoRaw === 'Entregado' || Boolean(v.flujoTallerCompletado)) {
+                return 'Entregado';
+            }
+            if (Boolean(v.retornadoASucursal) || [
+                'Listo para Entrega',
+                'Listo en Sucursal',
+                'Recibido en Sucursal',
+                'Terminado en Sucursal'
+            ].includes(estadoRaw)) {
+                return 'Entregado';
+            }
+
+            const rutaActiva = obtenerRutaActivaDeVenta(v.nota || v.folio);
+            if (rutaActiva) {
+                return 'En ruta';
+            }
+
+            if (Boolean(v.tallerTerminado) || [
+                'Terminado',
+                'Terminado en Matriz',
+                'En espera de envío',
+                'Listo para retorno'
+            ].includes(estadoRaw)) {
+                return 'Terminado · En espera de envío a sucursal';
+            }
+
+            if (Boolean(v.recibidoEnMatriz) || estadoRaw === 'Aceptada en Matriz' || estadoRaw === 'En Matriz') {
+                return 'Aceptada en Matriz';
+            }
+
+            if (Boolean(v.enviadoATallerRuta) || estadoRaw === 'En Ruta') {
+                return 'En ruta';
+            }
+
+            return 'En espera de envío a Matriz';
+        }
+
         function evaluarDisponibilidadEntregaVenta(v) {
             const tieneMica = (v.items || []).some(item => item.tipo === 'MICA' || item.rx) || Boolean(v.requiereFlujoTaller);
-            const estadoTallerVal = String(v.estadoTaller || (tieneMica ? 'En Espera' : 'Entregado')).trim();
+            const estadoTallerEtiqueta = obtenerEtiquetaEstadoTallerVenta(v, tieneMica);
+            const estadoTallerVal = String(v.estadoTaller || (tieneMica ? estadoTallerEtiqueta : 'Entregado')).trim();
             const rutaActiva = obtenerRutaActivaDeVenta(v.nota || v.folio);
 
             if (rutaActiva) {
@@ -2350,7 +2435,7 @@
                     return {
                         permitido: false,
                         tipo: 'taller_ruta',
-                        motivo: `No se puede entregar: la nota con mica está "${estadoTallerVal}". Debe enviarse a ruta a taller, completarse y regresar a sucursal.`
+                        motivo: `No se puede entregar: la nota con mica está "${estadoTallerEtiqueta}". Debe enviarse a ruta a taller, terminarse y regresar a sucursal.`
                     };
                 }
             }
@@ -2403,15 +2488,19 @@
                     badgeEstado = `<span class="block text-[9px] bg-rose-100 text-rose-800 font-extrabold px-1.5 py-0.5 rounded border border-rose-200">CANCELADA</span>`;
                 }
 
-                let estadoTallerVal = v.estadoTaller || (tieneMica ? 'En Espera' : 'Entregado');
+                let estadoTallerVal = obtenerEtiquetaEstadoTallerVenta(v, tieneMica);
                 
                 let badgeTaller = '';
                 if (v.cancelada) {
                     badgeTaller = `<span class="block mt-1 text-[9px] bg-slate-100 text-slate-500 font-extrabold px-1.5 py-0.5 rounded border border-slate-200 text-center">N/A</span>`;
                 } else if (estadoTallerVal === 'Entregado') {
                     badgeTaller = `<span class="block mt-1 text-[9px] bg-emerald-100 text-betesda-green font-extrabold px-1.5 py-0.5 rounded border border-emerald-300 text-center">Entregado</span>`;
-                } else if (estadoTallerVal === 'En Espera') {
-                    badgeTaller = `<span class="block mt-1 text-[9px] bg-blue-100 text-blue-800 font-extrabold px-1.5 py-0.5 rounded border border-blue-300 text-center">En Espera · ${v.tallerSucursalNombre || TALLER_MATRIZ.nombre}</span>`;
+                } else if (estadoTallerVal === 'En ruta') {
+                    badgeTaller = `<span class="block mt-1 text-[9px] bg-sky-100 text-sky-800 font-extrabold px-1.5 py-0.5 rounded border border-sky-300 text-center">En ruta</span>`;
+                } else if (estadoTallerVal === 'Aceptada en Matriz') {
+                    badgeTaller = `<span class="block mt-1 text-[9px] bg-indigo-100 text-indigo-800 font-extrabold px-1.5 py-0.5 rounded border border-indigo-300 text-center">Aceptada en Matriz</span>`;
+                } else if (estadoTallerVal === 'En espera de envío a Matriz') {
+                    badgeTaller = `<span class="block mt-1 text-[9px] bg-blue-100 text-blue-800 font-extrabold px-1.5 py-0.5 rounded border border-blue-300 text-center">En espera de envío a Matriz</span>`;
                 } else {
                     badgeTaller = `<span class="block mt-1 text-[9px] bg-amber-100 text-amber-800 font-extrabold px-1.5 py-0.5 rounded border border-amber-300 text-center">${estadoTallerVal}</span>`;
                 }
@@ -2740,6 +2829,7 @@
 
             venta.cancelada = true;
             venta.estadoTaller = 'Cancelado';
+            venta.tallerTerminado = false;
             venta.motivoCancelacion = motivo;
             if (!venta.fechaCancelacion) {
                 venta.fechaCancelacion = new Date().toLocaleDateString('es-MX');
@@ -3018,6 +3108,7 @@
             if (!notaEntregandoTemporal) return;
 
             notaEntregandoTemporal.estadoTaller = 'Entregado';
+            notaEntregandoTemporal.tallerTerminado = true;
             notaEntregandoTemporal.flujoTallerCompletado = true;
             localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
             sincronizarOrdenTallerMatriz(notaEntregandoTemporal);
@@ -3521,15 +3612,19 @@
             }
             let saldo = venta.saldoPendiente || 0;
             const tieneMica = venta.items.some(item => item.tipo === 'MICA' || item.rx) || Boolean(venta.requiereFlujoTaller);
-            let estadoActual = venta.estadoTaller || (tieneMica ? 'En Espera' : 'Entregado');
+            let estadoActual = obtenerEtiquetaEstadoTallerVenta(venta, tieneMica);
             
             let estadoBadgeHtml = '';
             if (venta.cancelada) {
                 estadoBadgeHtml = `<span class="bg-rose-100 text-rose-800 px-2 py-0.5 rounded font-bold border border-rose-300">CANCELADA</span>`;
             } else if (estadoActual === 'Entregado') {
                 estadoBadgeHtml = `<span class="bg-emerald-100 text-betesda-green px-2 py-0.5 rounded font-bold border border-emerald-300">Entregado</span>`;
-            } else if (estadoActual === 'En Espera') {
-                estadoBadgeHtml = `<span class="bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-bold border border-blue-300">En Espera · ${venta.tallerSucursalNombre || TALLER_MATRIZ.nombre}</span>`;
+            } else if (estadoActual === 'En ruta') {
+                estadoBadgeHtml = `<span class="bg-sky-100 text-sky-800 px-2 py-0.5 rounded font-bold border border-sky-300">En ruta</span>`;
+            } else if (estadoActual === 'Aceptada en Matriz') {
+                estadoBadgeHtml = `<span class="bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded font-bold border border-indigo-300">Aceptada en Matriz</span>`;
+            } else if (estadoActual === 'En espera de envío a Matriz') {
+                estadoBadgeHtml = `<span class="bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-bold border border-blue-300">En espera de envío a Matriz</span>`;
             } else {
                 estadoBadgeHtml = `<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-bold border border-amber-300">${estadoActual}</span>`;
             }
@@ -3903,17 +3998,17 @@
                             <strong>DATOS DEL CLIENTE:</strong><br>
                             <span>Nombre: ${ventaObj.paciente}</span><br>
                             <span>Teléfono: ${ventaObj.telefono || 'N/A'}</span><br>
-                            <span>Fecha Entrega Promesa: <strong>${ventaObj.fechaEntrega || 'No Aplica'}</strong></span>
+                            <span>Fecha Entrega Promesa: <strong>${ventaObj.fechaEntrega || 'N/A'}</strong></span>
                         </div>
                     </div>
 
-                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 6px;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 10.5px; margin-bottom: 6px; border-top: 1.5px solid #000;">
                         <thead>
-                            <tr style="background-color: #000; color: white; font-size: 9.5px; text-transform: uppercase;">
-                                <th style="padding: 3px 2px; text-align: center; width: 18px;">Cant.</th>
-                                <th style="padding: 3px 2px; text-align: left;">Producto / Serv.</th>
-                                <th style="padding: 3px 2px; text-align: right; width: 42px;">P.U.</th>
-                                <th style="padding: 3px 2px; text-align: right; width: 48px;">IMP.</th>
+                            <tr style="border-bottom: 1.5px solid #000; font-weight: 900; font-size: 10px;">
+                                <th style="padding: 4px 2px; text-align: center; width: 10%;">CANT</th>
+                                <th style="padding: 4px 2px; text-align: left; width: 50%;">DESCRIPCION</th>
+                                <th style="padding: 4px 2px; text-align: right; width: 18%;">P.U.</th>
+                                <th style="padding: 4px 2px; text-align: right; width: 22%;">TOTAL</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -3921,50 +4016,50 @@
                         </tbody>
                     </table>
 
-                    <div style="border: 1.5px solid #000; padding: 5px; border-radius: 3px; font-size: 10.5px; margin-bottom: 6px; font-family: monospace;">
-                        ${pctGlobalTicket > 0 ? `
-                        <div style="display: flex; justify-content: space-between; font-size: 10px; padding-bottom: 2px;">
-                            <span>SUBTOTAL:</span> <span>$${subtotalArticulosTicket.toFixed(2)}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; font-size: 10px; padding-bottom: 2px;">
-                            <span>DESC. GLOBAL (${pctGlobalTicket}%):</span> <span>-$${montoDescGlobalTicket.toFixed(2)}</span>
-                        </div>` : ''}
-                        <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 11px; padding-bottom: 2px;">
-                            <span>TOTAL:</span> <span>$${totalCalculado.toFixed(2)}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; border-top: 1px dashed #666; padding-top: 2px; margin-top: 2px;">
-                            <span>TOTAL ABONADO:</span> <span>$${totalAbonado.toFixed(2)}</span>
-                        </div>
-                        <div style="font-size: 9.5px; font-style: italic; margin: 3px 0; text-align: center; border-top: 1px dotted #ccc; border-bottom: 1px dotted #ccc; padding: 2px 0;">
-                            (${numeroALetras(totalCalculado)})
-                        </div>
-                        <div style="display: flex; justify-content: space-between; font-weight: 900; font-size: 11.5px;">
-                            <span>SALDO PENDIENTE:</span> <span>$${ventaObj.saldoPendiente.toFixed(2)}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; border-top: 1px solid #000; padding-top: 2px; margin-top: 2px; font-size: 10px;">
-                            <span>FORMA DE PAGO:</span> <strong>${ventaObj.metodoPago}</strong>
+                    <div style="border: 1.5px solid #000; padding: 6px; border-radius: 3px; font-size: 11px; margin-bottom: 6px; font-family: monospace;">
+                        <div style="display: flex; justify-content: space-between; font-size: 10.5px;"><span>SUBTOTAL:</span> <span>$${subtotalArticulosTicket.toFixed(2)}</span></div>
+                        ${pctGlobalTicket > 0 ? `<div style="display: flex; justify-content: space-between; font-size: 10.5px;"><span>DESC. TOTAL (${pctGlobalTicket}%):</span> <span>-$${montoDescGlobalTicket.toFixed(2)}</span></div>` : ''}
+                        <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 900; border-top: 1px solid #000; padding-top: 3px; margin-top: 3px;"><span>TOTAL:</span> <span>$${totalCalculado.toFixed(2)}</span></div>
+                        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-top: 2px;"><span>PAGO / ABONADO (${ventaObj.metodoPago}):</span> <span>$${totalAbonado.toFixed(2)}</span></div>
+                        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-top: 2px; font-weight: 900;"><span>SALDO PENDIENTE:</span> <span>$${(ventaObj.saldoPendiente || 0).toFixed(2)}</span></div>
+                        <div style="text-align: center; font-size: 9px; font-weight: bold; margin-top: 5px; border-top: 1px dotted #000; padding-top: 3px; text-transform: uppercase;">
+                            ${numeroALetras(totalCalculado)}
                         </div>
                     </div>
 
-                    <div style="text-align: center; font-size: 8.5px; font-weight: bold; border-top: 1px solid #000; padding-top: 4px; line-height: 1.2; color: #111;">
-                        No es un comprobante fiscal.<br>
-                        Todo trabajo requiere de un 50% de anticipo.<br>
-                        Después de 30 días hábiles no se hacen devoluciones.<br>
-                        No hay garantía en armazones de regalo.
+                    ${ventaObj.cancelada ? `<div style="text-align: center; color: #000; font-weight: 900; border: 2px solid #000; padding: 3px; margin-bottom: 6px; font-size: 11px;">*** NOTA CANCELADA ***</div>` : ''}
+
+                    <div style="text-align: center; font-size: 8.5px; font-weight: bold; border-top: 1px solid #000; padding-top: 6px; line-height: 1.3; color: #111;">
+                        Los pagos con tarjeta de crédito o débito no están sujetos a devoluciones en efectivo.<br>
+                        Una vez terminado su trabajo no se aceptan cancelaciones.<br>
+                        Pasados 30 días de su fecha de entrega no nos hacemos responsables de su trabajo.<br>
+                        <div style="margin-top: 4px; font-size: 9.5px; font-weight: 900; color: #000;">¡Gracias por su preferencia!</div>
                     </div>
 
                 </div>
                 ${construirHtmlOrdenTallerTicket(ventaObj)}
             `;
+
             setTimeout(() => { window.print(); }, 200);
         }
 
-        function showToast(msg, type="success") {
-            const t = document.getElementById('toast');
-            document.getElementById('toastMessage').textContent = msg;
-            t.classList.remove('translate-y-24', 'opacity-0');
-            t.classList.add('translate-y-0', 'opacity-100');
-            setTimeout(() => { t.classList.remove('translate-y-0', 'opacity-100'); t.classList.add('translate-y-24', 'opacity-0'); }, 3000);
+        function showToast(msg, type = "success") {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMessage');
+            const toastIcon = document.getElementById('toastIcon');
+
+            toastMsg.textContent = msg;
+            toastIcon.className = type === "success" ? "fa-solid fa-circle-check text-betesda-yellow" :
+                                  type === "error" ? "fa-solid fa-circle-xmark text-rose-400" :
+                                  "fa-solid fa-circle-info text-blue-400";
+
+            toast.classList.remove('translate-y-24', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-24', 'opacity-0');
+            }, 3000);
         }
     </script>
 </body>
