@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auditoría Operativa de Sucursal - Óptica Betesda</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        betesda: {
+                            green: '#006837',
+                            darkgreen: '#004d28',
+                            lightgreen: '#d7ecd9',
+                            softgreen: '#f2f8f3',
+                            yellow: '#fdb813',
+                            gold: '#e2a30d',
+                            charcoal: '#1a251e'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @media print {
+            body * { visibility: hidden; }
+            #printArea, #printArea * { visibility: visible; }
+            #printArea {
+                display: block !important;
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                padding: 12px !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-betesda-softgreen text-betesda-charcoal min-h-screen flex flex-col">
+
+    <!-- LOGIN SCREEN -->
+    <div id="loginScreen" class="fixed inset-0 z-50 bg-betesda-green flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl border-4 border-betesda-yellow p-8 w-full max-w-md space-y-6">
+            <div class="text-center space-y-2">
+                <div class="bg-betesda-softgreen w-16 h-16 mx-auto rounded-2xl flex items-center justify-center border-2 border-betesda-green shadow-inner">
+                    <i class="fa-solid fa-clipboard-check text-3xl text-betesda-green"></i>
+                </div>
+                <h1 class="text-2xl font-extrabold text-betesda-green uppercase">ÓPTICA BETESDA</h1>
+                <p class="text-xs text-slate-500 font-medium">Auditoría Operativa de Instalaciones</p>
+            </div>
+            <form onsubmit="event.preventDefault(); handleLogin();" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-betesda-green uppercase mb-1">Usuario</label>
+                    <input type="text" id="loginUser" required class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-2xl p-3 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-betesda-green uppercase mb-1">Contraseña</label>
+                    <input type="password" id="loginPass" required class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-2xl p-3 text-sm">
+                </div>
+                <button type="submit" class="w-full bg-betesda-green text-white font-bold py-3 rounded-2xl shadow-lg">Iniciar Sesión</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- APP CONTAINER -->
+    <div id="appContainer" class="flex flex-col min-h-screen hidden">
+        <!-- HEADER -->
+        <header class="bg-betesda-green text-white shadow-md border-b-4 border-betesda-yellow sticky top-0 z-40 no-print">
+            <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap justify-between items-center gap-3">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-white p-2 rounded-xl border border-betesda-yellow">
+                        <i class="fa-solid fa-clipboard-check text-xl text-betesda-green"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base font-extrabold text-white uppercase flex items-center gap-2">
+                            BETESDA <span class="text-[10px] bg-betesda-yellow text-betesda-darkgreen px-2 py-0.5 rounded-full">ÓPTICA</span>
+                            <span id="badgeSucursalActiva" class="text-[10px] bg-betesda-darkgreen text-betesda-yellow border border-betesda-yellow/50 px-2.5 py-0.5 rounded-full font-mono">SUC-001 • Matriz</span>
+                        </h1>
+                        <p class="text-[10px] text-betesda-lightgreen font-medium">Auditoría Operativa • Instalaciones, Equipo y Publicidad</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3 flex-wrap">
+                    <div class="bg-betesda-darkgreen/80 border border-betesda-yellow/50 px-3 py-1.5 rounded-xl flex items-center gap-2">
+                        <i class="fa-solid fa-store text-betesda-yellow text-xs"></i>
+                        <span class="text-[10px] text-betesda-lightgreen font-bold uppercase hidden sm:inline">Sucursal:</span>
+                        <select id="headerSucursalSelect" onchange="cambiarSucursalActiva(this.value)" class="bg-white text-betesda-darkgreen text-xs font-extrabold rounded-lg px-2.5 py-1 outline-none border border-betesda-yellow cursor-pointer">
+                        </select>
+                        <span id="sucursalLockedBadge" class="hidden text-[10px] font-extrabold text-betesda-yellow uppercase"></span>
+                    </div>
+
+                    <div class="text-right hidden sm:block">
+                        <span id="navUserName" class="block text-xs font-bold text-betesda-yellow">Admin</span>
+                        <span id="navUserRole" class="block text-[10px] text-betesda-lightgreen">Administrador</span>
+                    </div>
+                    <button onclick="logout()" class="bg-betesda-darkgreen hover:bg-rose-700 text-white text-xs font-semibold px-3 py-1.5 rounded-xl transition border border-betesda-yellow/40 flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-power-off text-betesda-yellow"></i> <span>Salir</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="flex-grow flex flex-col md:flex-row max-w-[1600px] w-full mx-auto">
+            <!-- BARRA LATERAL UNIFICADA -->
+            <aside id="sidebar" onmouseenter="expandSidebar()" onmouseleave="startSidebarTimer()" class="w-full md:w-16 transition-all duration-300 ease-in-out bg-white border-r border-betesda-lightgreen p-3 space-y-2 shrink-0 overflow-y-auto z-30 no-print">
+                <div class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider px-2 mb-2 whitespace-nowrap">Navegación</div>
+                <a href="index.html" data-module="index.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-barcode text-betesda-green text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">1. Registro de Productos</span>
+                </a>
+                <a href="catalogo_micas.html" data-module="catalogo_micas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-glasses text-betesda-green text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">2. Catálogo Micas</span>
+                </a>
+                <a href="servicios.html" data-module="servicios.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-screwdriver-wrench text-betesda-gold text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">3. Gestión de Servicios</span>
+                </a>
+                <a href="inventario.html" data-module="inventario.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-file-invoice-dollar text-betesda-gold text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">4. Registro de Facturas</span>
+                </a>
+                <a href="etiquetado.html" data-module="etiquetado.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-tags text-betesda-green text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">5. Etiquetado Rápido</span>
+                </a>
+                <a href="existencias.html" data-module="existencias.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-boxes-stacked text-betesda-green text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">6. Existencia / Inventario</span>
+                </a>
+                <a href="entrada_directa.html" data-module="entrada_directa.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-sliders text-betesda-gold text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">7. Entrada / Ajuste</span>
+                </a>
+                <a href="ventas.html" data-module="ventas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-cash-register text-betesda-green text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">8. Punto de Venta</span>
+                </a>
+                <a href="taller.html" data-module="taller.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-hammer text-betesda-green text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">9. Módulo Taller</span>
+                </a>
+                <a href="sucursales.html" data-module="sucursales.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-store text-betesda-green text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">10. Gestión de Sucursales</span>
+                </a>
+                <a href="rutas.html" data-module="rutas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-route text-betesda-gold text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">11. Rutas y Traslado</span>
+                </a>
+                <a href="historial.html" data-module="historial.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-clock-rotate-left text-betesda-green text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">12. Historial Auditoría</span>
+                </a>
+                <a href="loggin.html" data-module="loggin.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-users-gear text-betesda-gold text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">13. Gestión de Usuarios</span>
+                </a>
+                <a href="medicamentos.html" data-module="medicamentos.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-pills text-betesda-green text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">14. Medicamentos</span>
+                </a>
+                <a href="auditoria_operativa.html" data-module="auditoria_operativa.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition bg-betesda-lightgreen/60 text-betesda-darkgreen border-2 border-betesda-green whitespace-nowrap">
+                    <i class="fa-solid fa-clipboard-check text-betesda-green text-base w-5 text-center shrink-0"></i>
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">15. Auditoría Operativa</span>
+                </a>
+            </aside>
+
+            <!-- MAIN CONTENT: 2 COLUMNAS EN ESCRITORIO -->
+            <main class="flex-grow p-4 sm:p-6 no-print">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+                    <!-- COLUMNA IZQUIERDA (7/12): RUBROS A AUDITAR -->
+                    <section class="lg:col-span-7 bg-white rounded-3xl shadow-sm border border-betesda-lightgreen p-4 sm:p-5 space-y-4">
+                        <div class="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 border-b border-betesda-lightgreen pb-3">
+                            <div>
+                                <h2 class="text-sm font-extrabold text-betesda-darkgreen uppercase flex items-center gap-2">
+                                    <i class="fa-solid fa-building-shield text-betesda-green"></i> Rubros a Auditar por Sucursal
+                                </h2>
+                                <p class="text-xs text-slate-500 mt-0.5">Marca revisado, elige estatus y escribe la observación si es en observación o falla.</p>
+                            </div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <button type="button" onclick="limpiarFormularioAuditoria()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-2 rounded-xl text-xs border border-slate-300 transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-rotate-left"></i> Limpiar
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <div>
+                                <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Sucursal Auditada</label>
+                                <select id="audSucursalSelect" onchange="sincronizarSucursalFormulario(this.value)" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Fecha del Reporte *</label>
+                                <input type="date" id="audFechaReporte" required class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-bold outline-none focus:border-betesda-green">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Turno / Momento</label>
+                                <select id="audTurno" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                                    <option value="Apertura">Apertura</option>
+                                    <option value="Intermedio">Intermedio</option>
+                                    <option value="Cierre">Cierre</option>
+                                    <option value="Supervisión Extraordinaria">Supervisión Extraordinaria</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Responsable de Revisión</label>
+                                <input type="text" id="audResponsable" placeholder="Nombre de quien revisa" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-medium outline-none focus:border-betesda-green">
+                            </div>
+                        </div>
+
+                        <!-- RESUMEN EN VIVO DEL FORMULARIO ACTUAL -->
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-betesda-softgreen p-3 rounded-2xl border border-betesda-lightgreen text-center">
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase">Revisados</span>
+                                <span id="liveCountRevisados" class="font-mono font-extrabold text-base text-betesda-darkgreen">0</span>
+                            </div>
+                            <div class="border-l border-betesda-lightgreen">
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase">En Orden</span>
+                                <span id="liveCountBien" class="font-mono font-extrabold text-base text-emerald-700">0</span>
+                            </div>
+                            <div class="border-l border-betesda-lightgreen">
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase">Observaciones</span>
+                                <span id="liveCountObs" class="font-mono font-extrabold text-base text-amber-600">0</span>
+                            </div>
+                            <div class="border-l border-betesda-lightgreen">
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase">Fallas</span>
+                                <span id="liveCountFalla" class="font-mono font-extrabold text-base text-rose-600">0</span>
+                            </div>
+                        </div>
+
+                        <!-- CONTENEDOR CON SCROLL PROPIO SOLO PARA EL CHECKLIST -->
+                        <div class="border-2 border-betesda-lightgreen rounded-2xl bg-betesda-softgreen/50 p-3">
+                            <div class="flex justify-between items-center text-[10px] font-bold text-betesda-darkgreen uppercase mb-2 px-1">
+                                <span><i class="fa-solid fa-list-check text-betesda-green"></i> Rubros a Auditar</span>
+                                <span class="text-slate-500 font-semibold">Scroll interno</span>
+                            </div>
+                            <div id="checklistSectionsContainer" class="max-h-[540px] overflow-y-auto space-y-4 pr-2"></div>
+                        </div>
+
+                        <!-- OBSERVACIONES GENERALES Y BOTÓN GUARDAR -->
+                        <div class="pt-1 space-y-3">
+                            <div>
+                                <label class="block text-xs font-bold text-betesda-green uppercase mb-1.5">Observaciones Generales</label>
+                                <textarea id="audNotasGenerales" rows="2" placeholder="Observaciones generales del reporte de auditoría..." class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-2xl p-3 text-xs font-medium outline-none focus:border-betesda-green"></textarea>
+                            </div>
+                            <div class="flex justify-end">
+                                <button type="button" onclick="guardarReporteAuditoria()" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-extrabold px-6 py-3 rounded-2xl text-xs shadow-lg transition flex items-center gap-2">
+                                    <i class="fa-solid fa-floppy-disk text-betesda-yellow"></i> Guardar Reporte de Auditoría
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- COLUMNA DERECHA (5/12): REPORTES GUARDADOS POR FECHAS -->
+                    <aside class="lg:col-span-5 bg-white rounded-3xl shadow-sm border border-betesda-lightgreen p-4 sm:p-5 space-y-4">
+                        <div class="border-b border-betesda-lightgreen pb-3">
+                            <h3 class="text-sm font-extrabold text-betesda-darkgreen uppercase flex items-center gap-2">
+                                <i class="fa-solid fa-folder-open text-betesda-yellow"></i> Reportes Guardados por Fecha
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Quedan <strong>Pendiente de revisar</strong> hasta que un administrador o encargado de Matriz los marque como revisados.</p>
+                        </div>
+
+                        <!-- FILTROS DE FECHA, ESTADO Y SUCURSAL -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                            <div id="contenedorFiltroSucursalAdmin" class="sm:col-span-2">
+                                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Sucursal</label>
+                                <select id="filtroSucursalReportes" onchange="renderizarReportesGuardados()" class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Fecha Desde</label>
+                                <input type="date" id="filtroFechaDesde" onchange="renderizarReportesGuardados()" class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 font-bold outline-none focus:border-betesda-green">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Fecha Hasta</label>
+                                <input type="date" id="filtroFechaHasta" onchange="renderizarReportesGuardados()" class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 font-bold outline-none focus:border-betesda-green">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Revisión Matriz/Admin</label>
+                                <select id="filtroEstadoRevision" onchange="renderizarReportesGuardados()" class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                                    <option value="TODOS">Todos</option>
+                                    <option value="PENDIENTE">Pendiente de revisar</option>
+                                    <option value="REVISADO">Revisado</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Condición</label>
+                                <select id="filtroCondicionReporte" onchange="renderizarReportesGuardados()" class="w-full bg-white border border-betesda-lightgreen rounded-xl p-2 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
+                                    <option value="TODOS">Todos</option>
+                                    <option value="CON_FALLAS">Con fallas</option>
+                                    <option value="CON_OBS">Con observaciones</option>
+                                    <option value="SIN_NOVEDAD">Todo en orden</option>
+                                </select>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <button type="button" onclick="limpiarFiltrosFechas()" class="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-2 px-3 rounded-xl text-xs transition">
+                                    Ver Todos / Limpiar Filtros
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- LISTA DE REPORTES FILTRADOS CON SCROLL -->
+                        <div id="listaReportesGuardados" class="max-h-[620px] overflow-y-auto space-y-2.5 pr-1">
+                        </div>
+                    </aside>
+
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAL VER REPORTE COMPLETO -->
+    <div id="modalVerReporte" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 hidden no-print">
+        <div class="bg-white rounded-3xl shadow-2xl border-4 border-betesda-yellow p-6 w-full max-w-3xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-betesda-lightgreen pb-3">
+                <div>
+                    <h3 id="tituloModalReporte" class="text-base font-extrabold text-betesda-green uppercase">Detalle de Auditoría Operativa</h3>
+                    <p id="subtituloModalReporte" class="text-xs text-slate-500 font-semibold"></p>
+                </div>
+                <button onclick="cerrarModalReporte()" class="text-slate-400 hover:text-slate-600 font-bold text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div id="contenidoModalReporte" class="space-y-3 text-xs"></div>
+
+            <div class="flex justify-end gap-2 flex-wrap pt-3 border-t border-betesda-lightgreen">
+                <button type="button" onclick="cerrarModalReporte()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs">Cerrar</button>
+                <button type="button" id="btnMarcarRevisadoModal" class="bg-betesda-yellow hover:bg-betesda-gold text-betesda-darkgreen font-extrabold px-4 py-2 rounded-xl text-xs hidden">Marcar como Revisado</button>
+                <button type="button" id="btnDescargarPDFModal" class="bg-emerald-700 hover:bg-betesda-darkgreen text-white font-extrabold px-4 py-2 rounded-xl text-xs">Descargar PDF</button>
+                <button type="button" id="btnImprimirReporteModal" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold px-4 py-2 rounded-xl text-xs">Imprimir</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ÁREA DE IMPRESIÓN -->
+    <div id="printArea" style="display: none;"></div>
+
+    <!-- TOAST -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-betesda-darkgreen text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2 transition-all transform translate-y-24 opacity-0 z-50 text-xs border-2 border-betesda-yellow no-print">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-betesda-yellow"></i>
+        <span id="toastMessage" class="font-bold"></span>
+    </div>
+
+    <script>
+        const ALL_MODULES = [
+            'index.html', 'catalogo_micas.html', 'servicios.html', 'inventario.html',
+            'etiquetado.html', 'existencias.html', 'entrada_directa.html', 'ventas.html',
+            'taller.html', 'sucursales.html', 'rutas.html', 'historial.html',
+            'loggin.html', 'medicamentos.html', 'auditoria_operativa.html'
+        ];
+
+        const SECCIONES_AUDITORIA = [
+            {
+                id: 'fachada_acceso',
+                titulo: '1. Fachada y Acceso',
+                icono: 'fa-door-open',
+                items: [
+                    { id: 'anuncio_luminoso', titulo: 'Anuncio luminoso' },
+                    { id: 'cristales', titulo: 'Cristales' },
+                    { id: 'puerta_entrada', titulo: 'Puerta de entrada' },
+                    { id: 'cortina_metal', titulo: 'Cortina de metal' },
+                    { id: 'pintura_exterior_banqueta', titulo: 'Pintura exterior y banqueta' },
+                    { id: 'limpieza_exterior', titulo: 'Limpieza exterior' }
+                ]
+            },
+            {
+                id: 'piso_venta_exhibidores',
+                titulo: '2. Piso de Venta y Exhibidores',
+                icono: 'fa-store',
+                items: [
+                    { id: 'iluminacion_general_focos', titulo: 'Iluminación general (focos)' },
+                    { id: 'iluminacion_vitrinas', titulo: 'Iluminación de vitrinas' },
+                    { id: 'espejos', titulo: 'Espejos' },
+                    { id: 'mostrador', titulo: 'Mostrador' },
+                    { id: 'pintura_interior', titulo: 'Pintura interior' },
+                    { id: 'orden_exhibidores', titulo: 'Orden en exhibidores' },
+                    { id: 'mobiliario', titulo: 'Mobiliario' },
+                    { id: 'contactos_electricos_piso', titulo: 'Contactos eléctricos' }
+                ]
+            },
+            {
+                id: 'gabinete_examen_visual',
+                titulo: '3. Gabinete de Examen Visual (Consultorio)',
+                icono: 'fa-eye',
+                items: [
+                    { id: 'limpieza_e_higiene_gabinete', titulo: 'Limpieza e higiene' },
+                    { id: 'iluminacion_gabinete', titulo: 'Iluminación' },
+                    { id: 'contactos_electricos_gabinete', titulo: 'Contactos eléctricos' },
+                    { id: 'caja_probines_completo', titulo: 'Caja de probines completo' },
+                    { id: 'caja_probines_limpios', titulo: 'Caja de probines limpios' },
+                    { id: 'mobiliario_equipos_buen_estado', titulo: 'Mobiliario y equipos en buen estado' }
+                ]
+            },
+            {
+                id: 'bano_taller_bodega',
+                titulo: '4. Baño y Área de Taller / Bodega',
+                icono: 'fa-faucet-drip',
+                items: [
+                    { id: 'plomeria', titulo: 'Plomería' },
+                    { id: 'higiene_bano', titulo: 'Higiene del baño' },
+                    { id: 'taller_si_aplica', titulo: 'Taller (si aplica)' },
+                    { id: 'iluminacion_bano_taller', titulo: 'Iluminación' },
+                    { id: 'pintura_bano_taller', titulo: 'Pintura' }
+                ]
+            },
+            {
+                id: 'seguridad_climatizacion',
+                titulo: '5. Seguridad y Climatización',
+                icono: 'fa-shield-halved',
+                items: [
+                    { id: 'aire_acondicionado_ventilacion', titulo: 'Aire acondicionado / Ventilación' },
+                    { id: 'extintor_vigente', titulo: 'Extintor vigente' },
+                    { id: 'botiquin_completo', titulo: 'Botiquín completo' },
+                    { id: 'camaras_seguridad_grabando', titulo: 'Cámaras de seguridad grabando' },
+                    { id: 'equipo_seguridad_completo', titulo: 'Equipo de seguridad completo' },
+                    { id: 'casco', titulo: 'Casco' },
+                    { id: 'chaleco', titulo: 'Chaleco' },
+                    { id: 'banderin', titulo: 'Banderín' }
+                ]
+            },
+            {
+                id: 'equipo_computo_red',
+                titulo: '6. Equipo de Cómputo y Red',
+                icono: 'fa-computer',
+                items: [
+                    { id: 'pc_laptops_monitores', titulo: 'PC / Laptops y monitores' },
+                    { id: 'impresoras', titulo: 'Impresoras' },
+                    { id: 'lectores_codigo', titulo: 'Lectores de código' },
+                    { id: 'no_break', titulo: 'No-break' },
+                    { id: 'cableado_e_internet', titulo: 'Cableado e internet' }
+                ]
+            },
+            {
+                id: 'publicidad',
+                titulo: '7. Publicidad',
+                icono: 'fa-bullhorn',
+                items: [
+                    { id: 'folletos', titulo: 'Folletos' },
+                    { id: 'publicidad_visible', titulo: 'Publicidad visible' }
+                ]
+            }
+        ];
+
+        const STORAGE_REPORTES_KEY = 'opti_betesda_auditorias_edificio_v2';
+
+        let defaultAdmin = {
+            user: 'Admin',
+            pass: 'Alex150515',
+            role: 'Administrador',
+            sucursalId: 'TODAS',
+            modulos: ALL_MODULES
+        };
+
+        let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
+        let usersDB = (storedUsers && storedUsers.length > 0) ? storedUsers : [defaultAdmin];
+        let sucursalesDB = JSON.parse(localStorage.getItem('opti_betesda_sucursales')) || [
+            { id: 'SUC-001', clave: 'SUC-001', nombre: 'Matriz', esMatriz: true, estatus: 'Activa' }
+        ];
+        let sucursalActivaId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa') || 'SUC-001';
+        let currentUser = null;
+        let sidebarTimer = null;
+
+        function escapeHTML(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function fechaHoyISO() {
+            const d = new Date();
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function esUsuarioAdministrador(userObj) {
+            if (!userObj) return false;
+            const u = String(userObj.user || '').trim().toLowerCase();
+            const r = String(userObj.role || '').trim().toLowerCase();
+            const s = String(userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || '').trim().toUpperCase();
+            return u === 'admin' || r.includes('administrador') || s === 'TODAS' || s === 'ALL' || userObj.accesoGlobalSucursales === true;
+        }
+
+        function esSucursalMatriz(sucObj) {
+            if (!sucObj) return false;
+            const clave = String(sucObj.clave || sucObj.id || '').trim().toUpperCase();
+            const nombre = String(sucObj.nombre || '').trim().toLowerCase();
+            return sucObj.esMatriz === true || clave === 'SUC-001' || nombre.includes('matriz');
+        }
+
+        function puedeValidarReporte(userObj) {
+            if (!userObj) return false;
+            if (esUsuarioAdministrador(userObj)) return true;
+
+            const rol = String(userObj.role || '').trim().toLowerCase();
+            const esEncargado = rol.includes('encargado') || rol.includes('gerente') || rol.includes('jefe') || rol.includes('supervisor');
+            if (!esEncargado) return false;
+
+            const asignadaId = obtenerSucursalAsignadaUsuario(userObj);
+            if (!asignadaId) return false;
+            const sucAsignada = getSucursalById(asignadaId);
+            return esSucursalMatriz(sucAsignada);
+        }
+
+        function sincronizarModulosAdmin(userObj) {
+            if (!userObj || !esUsuarioAdministrador(userObj)) return userObj;
+            const modulosActuales = Array.isArray(userObj.modulos) ? userObj.modulos : [];
+            const faltantes = ALL_MODULES.filter(m => !modulosActuales.includes(m));
+            if (faltantes.length > 0) {
+                userObj.modulos = [...modulosActuales, ...faltantes];
+            }
+
+            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
+            if (Array.isArray(freshUsers) && freshUsers.length > 0) {
+                let huboCambio = false;
+                usersDB = freshUsers.map(u => {
+                    if (String(u.user || '').toLowerCase() === String(userObj.user || '').toLowerCase() || esUsuarioAdministrador(u)) {
+                        const baseMods = Array.isArray(u.modulos) ? u.modulos : [];
+                        const extra = ALL_MODULES.filter(m => !baseMods.includes(m));
+                        if (extra.length > 0) {
+                            huboCambio = true;
+                            return { ...u, modulos: [...baseMods, ...extra] };
+                        }
+                    }
+                    return u;
+                });
+                if (huboCambio) {
+                    localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
+                }
+            }
+            return userObj;
+        }
+
+        function obtenerSucursalAsignadaUsuario(userObj) {
+            if (!userObj) return null;
+            const rawId = userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || userObj.sucursalNombre || '';
+            if (!rawId || ['TODAS', 'ALL'].includes(String(rawId).trim().toUpperCase())) return null;
+            const found = sucursalesDB.find(s =>
+                String(s.id).toLowerCase() === String(rawId).toLowerCase() ||
+                String(s.clave || '').toLowerCase() === String(rawId).toLowerCase() ||
+                String(s.nombre || '').toLowerCase() === String(rawId).toLowerCase()
+            );
+            return found ? found.id : null;
+        }
+
+        function getSucursalById(id) {
+            return sucursalesDB.find(s => s.id === id || s.clave === id) || sucursalesDB[0] || { id: 'SUC-001', clave: 'SUC-001', nombre: 'Matriz', esMatriz: true };
+        }
+
+        window.onload = function() {
+            const savedSuc = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
+            if (Array.isArray(savedSuc) && savedSuc.length > 0) sucursalesDB = savedSuc;
+
+            checkSession();
+            renderSelectoresSucursal();
+            renderChecklist();
+            document.getElementById('audFechaReporte').value = fechaHoyISO();
+            if (currentUser && document.getElementById('audResponsable')) {
+                document.getElementById('audResponsable').value = currentUser.user || '';
+            }
+            actualizarContadoresEnVivo();
+            renderizarReportesGuardados();
+        };
+
+        function startSidebarTimer() {
+            clearTimeout(sidebarTimer);
+            sidebarTimer = setTimeout(() => collapseSidebar(), 3000);
+        }
+
+        function expandSidebar() {
+            clearTimeout(sidebarTimer);
+            const sidebar = document.getElementById('sidebar');
+            if (!sidebar) return;
+            sidebar.classList.remove('md:w-16');
+            sidebar.classList.add('md:w-64');
+            sidebar.querySelectorAll('.sidebar-text').forEach(el => {
+                el.classList.remove('hidden', 'opacity-0');
+                el.classList.add('inline-block', 'opacity-100');
+            });
+        }
+
+        function collapseSidebar() {
+            clearTimeout(sidebarTimer);
+            const sidebar = document.getElementById('sidebar');
+            if (!sidebar) return;
+            sidebar.classList.remove('md:w-64');
+            sidebar.classList.add('md:w-16');
+            sidebar.querySelectorAll('.sidebar-text').forEach(el => {
+                el.classList.remove('inline-block', 'opacity-100');
+                el.classList.add('hidden', 'opacity-0');
+            });
+        }
+
+        function checkSession() {
+            const savedSession = sessionStorage.getItem('opti_betesda_session');
+            if (savedSession) {
+                currentUser = JSON.parse(savedSession);
+                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
+                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
+                    usersDB = freshUsers;
+                    const synced = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
+                    if (synced) {
+                        currentUser = { ...currentUser, ...synced };
+                    }
+                }
+
+                currentUser = sincronizarModulosAdmin(currentUser);
+                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
+
+                if (!esUsuarioAdministrador(currentUser)) {
+                    const asignadaId = obtenerSucursalAsignadaUsuario(currentUser);
+                    if (asignadaId) {
+                        sucursalActivaId = asignadaId;
+                        localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                        sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                    }
+                }
+
+                const currentPage = window.location.pathname.split('/').pop() || 'auditoria_operativa.html';
+                const permitidos = Array.isArray(currentUser?.modulos) ? currentUser.modulos : [];
+                if (!esUsuarioAdministrador(currentUser) && permitidos.length > 0 && !permitidos.includes(currentPage)) {
+                    window.location.href = permitidos[0];
+                    return;
+                }
+
+                document.getElementById('loginScreen').classList.add('hidden');
+                document.getElementById('appContainer').classList.remove('hidden');
+                document.getElementById('navUserName').textContent = currentUser.user;
+                document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
+
+                aplicarPermisosMenu();
+                startSidebarTimer();
+            } else {
+                document.getElementById('loginScreen').classList.remove('hidden');
+                document.getElementById('appContainer').classList.add('hidden');
+            }
+        }
+
+        function aplicarPermisosMenu() {
+            const sidebarLinks = document.querySelectorAll('#sidebar a[data-module]');
+            const permitidos = Array.isArray(currentUser?.modulos) ? currentUser.modulos : [];
+            const esAdmin = esUsuarioAdministrador(currentUser);
+            sidebarLinks.forEach(link => {
+                const moduleName = link.getAttribute('data-module');
+                link.style.display = (esAdmin || permitidos.length === 0 || permitidos.includes(moduleName)) ? '' : 'none';
+            });
+        }
+
+        function handleLogin() {
+            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
+            if (Array.isArray(freshUsers) && freshUsers.length > 0) usersDB = freshUsers;
+            const u = document.getElementById('loginUser').value.trim();
+            const p = document.getElementById('loginPass').value.trim();
+            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
+            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') found = { ...defaultAdmin };
+
+            if (found) {
+                currentUser = sincronizarModulosAdmin({ ...found });
+                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
+                checkSession();
+                renderSelectoresSucursal();
+                if (document.getElementById('audResponsable')) {
+                    document.getElementById('audResponsable').value = currentUser.user || '';
+                }
+                renderizarReportesGuardados();
+                showToast('Bienvenido', 'success');
+            } else {
+                showToast('Usuario o contraseña incorrectos', 'error');
+            }
+        }
+
+        function logout() {
+            sessionStorage.removeItem('opti_betesda_session');
+            checkSession();
+        }
+
+        function renderSelectoresSucursal() {
+            const esAdmin = !currentUser || esUsuarioAdministrador(currentUser);
+            const headerSel = document.getElementById('headerSucursalSelect');
+            const formSel = document.getElementById('audSucursalSelect');
+            const filtroSel = document.getElementById('filtroSucursalReportes');
+            const badge = document.getElementById('sucursalLockedBadge');
+
+            const activas = sucursalesDB.filter(s => s.estatus !== 'Inactiva' || s.id === sucursalActivaId);
+
+            [headerSel, formSel].forEach(sel => {
+                if (!sel) return;
+                sel.innerHTML = '';
+                const opciones = esAdmin ? activas : activas.filter(s => s.id === sucursalActivaId);
+                (opciones.length > 0 ? opciones : activas).forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = s.id;
+                    opt.textContent = `${s.clave || s.id} - ${s.nombre}`;
+                    if (s.id === sucursalActivaId) opt.selected = true;
+                    sel.appendChild(opt);
+                });
+                sel.disabled = !esAdmin;
+            });
+
+            if (filtroSel) {
+                filtroSel.innerHTML = '';
+                if (esAdmin) {
+                    const optTodas = document.createElement('option');
+                    optTodas.value = 'TODAS';
+                    optTodas.textContent = 'Todas las sucursales';
+                    filtroSel.appendChild(optTodas);
+                    sucursalesDB.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s.id;
+                        opt.textContent = `${s.clave || s.id} - ${s.nombre}`;
+                        filtroSel.appendChild(opt);
+                    });
+                    filtroSel.disabled = false;
+                } else {
+                    const suc = getSucursalById(sucursalActivaId);
+                    const opt = document.createElement('option');
+                    opt.value = suc.id;
+                    opt.textContent = `${suc.clave || suc.id} - ${suc.nombre}`;
+                    filtroSel.appendChild(opt);
+                    filtroSel.value = suc.id;
+                    filtroSel.disabled = true;
+                }
+            }
+
+            if (badge) {
+                badge.textContent = !esAdmin ? '· Asignada' : '';
+                badge.classList.toggle('hidden', esAdmin);
+            }
+
+            const sucAct = getSucursalById(sucursalActivaId);
+            const topBadge = document.getElementById('badgeSucursalActiva');
+            if (topBadge) topBadge.textContent = `${sucAct.clave || sucAct.id} • ${sucAct.nombre}`;
+        }
+
+        function cambiarSucursalActiva(nuevaId) {
+            if (!esUsuarioAdministrador(currentUser)) {
+                renderSelectoresSucursal();
+                showToast('Tu usuario tiene sucursal asignada.', 'error');
+                return;
+            }
+            sucursalActivaId = nuevaId;
+            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+            renderSelectoresSucursal();
+            renderizarReportesGuardados();
+        }
+
+        function sincronizarSucursalFormulario(nuevaId) {
+            if (esUsuarioAdministrador(currentUser)) {
+                cambiarSucursalActiva(nuevaId);
+            }
+        }
+
+        function toggleCampoObservacionItem(itemId) {
+            const sel = document.getElementById(`estado_${itemId}`);
+            const input = document.getElementById(`nota_${itemId}`);
+            const chk = document.getElementById(`rev_${itemId}`);
+            if (!sel || !input) return;
+
+            const requiereObs = sel.value === 'OBS' || sel.value === 'FALLA';
+            input.disabled = !requiereObs;
+            if (!requiereObs) {
+                input.value = '';
+                input.classList.add('bg-slate-100', 'text-slate-400', 'cursor-not-allowed');
+                input.classList.remove('bg-white', 'text-slate-800', 'border-amber-400', 'border-rose-400');
+            } else {
+                input.classList.remove('bg-slate-100', 'text-slate-400', 'cursor-not-allowed');
+                input.classList.add('bg-white', 'text-slate-800');
+                input.classList.toggle('border-rose-400', sel.value === 'FALLA');
+                input.classList.toggle('border-amber-400', sel.value === 'OBS');
+                if (chk && !chk.checked) {
+                    chk.checked = true;
+                }
+            }
+
+            actualizarContadoresEnVivo();
+        }
+
+        function renderChecklist() {
+            const container = document.getElementById('checklistSectionsContainer');
+            if (!container) return;
+            container.innerHTML = '';
+
+            SECCIONES_AUDITORIA.forEach(sec => {
+                let filasHtml = '';
+                sec.items.forEach(item => {
+                    filasHtml += `
+                        <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-2">
+                            <label class="flex items-center gap-2 cursor-pointer select-none xl:min-w-[210px]">
+                                <input type="checkbox" id="rev_${item.id}" onchange="actualizarContadoresEnVivo()" class="aud-revisado w-4 h-4 accent-betesda-green rounded cursor-pointer">
+                                <span class="text-xs font-extrabold text-betesda-darkgreen">${escapeHTML(item.titulo)}</span>
+                            </label>
+
+                            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-grow xl:justify-end">
+                                <select id="estado_${item.id}" data-seccion="${sec.id}" data-item-id="${item.id}" onchange="toggleCampoObservacionItem('${item.id}')" class="aud-estado bg-white border-2 border-betesda-lightgreen rounded-xl px-2.5 py-1.5 text-xs font-extrabold text-betesda-darkgreen outline-none focus:border-betesda-green shrink-0">
+                                    <option value="BIEN">En orden</option>
+                                    <option value="OBS">Observación</option>
+                                    <option value="FALLA">Falla</option>
+                                </select>
+
+                                <input type="text" id="nota_${item.id}" disabled placeholder="Escribe la observación o falla..." class="bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-300 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-betesda-green w-full sm:w-56">
+                            </div>
+                        </div>
+                    `;
+                });
+
+                container.innerHTML += `
+                    <section class="bg-white rounded-2xl shadow-sm border border-betesda-lightgreen p-3.5 space-y-2.5">
+                        <h3 class="text-xs font-extrabold text-betesda-green uppercase flex items-center gap-2 border-b border-betesda-lightgreen pb-2">
+                            <i class="fa-solid ${sec.icono} text-betesda-yellow"></i> ${escapeHTML(sec.titulo)}
+                        </h3>
+                        <div class="space-y-2">
+                            ${filasHtml}
+                        </div>
+                        <div class="pt-2 border-t border-slate-100">
+                            <label class="block text-[10px] font-bold text-betesda-darkgreen uppercase mb-1">Observaciones generales (${escapeHTML(sec.titulo)})</label>
+                            <input type="text" id="obs_sec_${sec.id}" placeholder="Observaciones generales de este bloque..." class="w-full bg-betesda-softgreen/60 border border-betesda-lightgreen rounded-xl px-3 py-2 text-xs font-medium outline-none focus:border-betesda-green">
+                        </div>
+                    </section>
+                `;
+            });
+
+            SECCIONES_AUDITORIA.forEach(sec => {
+                sec.items.forEach(item => toggleCampoObservacionItem(item.id));
+            });
+        }
+
+        function actualizarContadoresEnVivo() {
+            let revisados = 0, bien = 0, obs = 0, falla = 0;
+            document.querySelectorAll('.aud-revisado').forEach(chk => {
+                if (chk.checked) revisados++;
+            });
+            document.querySelectorAll('.aud-estado').forEach(sel => {
+                if (sel.value === 'BIEN') bien++;
+                else if (sel.value === 'OBS') obs++;
+                else if (sel.value === 'FALLA') falla++;
+            });
+            document.getElementById('liveCountRevisados').textContent = revisados;
+            document.getElementById('liveCountBien').textContent = bien;
+            document.getElementById('liveCountObs').textContent = obs;
+            document.getElementById('liveCountFalla').textContent = falla;
+        }
+
+        function limpiarFormularioAuditoria() {
+            document.getElementById('audFechaReporte').value = fechaHoyISO();
+            document.getElementById('audTurno').value = 'Apertura';
+            document.getElementById('audNotasGenerales').value = '';
+            SECCIONES_AUDITORIA.forEach(sec => {
+                const obsSec = document.getElementById(`obs_sec_${sec.id}`);
+                if (obsSec) obsSec.value = '';
+                sec.items.forEach(item => {
+                    const chk = document.getElementById(`rev_${item.id}`);
+                    const sel = document.getElementById(`estado_${item.id}`);
+                    const inp = document.getElementById(`nota_${item.id}`);
+                    if (chk) chk.checked = false;
+                    if (sel) sel.value = 'BIEN';
+                    if (inp) inp.value = '';
+                    toggleCampoObservacionItem(item.id);
+                });
+            });
+            actualizarContadoresEnVivo();
+        }
+
+        function recolectarDetalleSecciones() {
+            return SECCIONES_AUDITORIA.map(sec => ({
+                id: sec.id,
+                titulo: sec.titulo,
+                observacionesGenerales: (document.getElementById(`obs_sec_${sec.id}`)?.value || '').trim(),
+                items: sec.items.map(item => {
+                    const estado = document.getElementById(`estado_${item.id}`)?.value || 'BIEN';
+                    const permiteNota = estado === 'OBS' || estado === 'FALLA';
+                    return {
+                        id: item.id,
+                        titulo: item.titulo,
+                        revisado: Boolean(document.getElementById(`rev_${item.id}`)?.checked),
+                        estado: estado,
+                        nota: permiteNota ? (document.getElementById(`nota_${item.id}`)?.value || '').trim() : ''
+                    };
+                })
+            }));
+        }
+
+        function guardarReporteAuditoria() {
+            const sucId = document.getElementById('audSucursalSelect').value || sucursalActivaId;
+            const sucObj = getSucursalById(sucId);
+            const fecha = document.getElementById('audFechaReporte').value;
+            const turno = document.getElementById('audTurno').value;
+            const responsable = (document.getElementById('audResponsable').value || currentUser?.user || 'Operador').trim();
+            const notasGenerales = (document.getElementById('audNotasGenerales').value || '').trim();
+
+            if (!fecha) {
+                showToast('Selecciona la fecha del reporte', 'error');
+                return;
+            }
+
+            const secciones = recolectarDetalleSecciones();
+            let totalRevisados = 0, totalBien = 0, totalObs = 0, totalFalla = 0;
+            secciones.forEach(sec => {
+                sec.items.forEach(it => {
+                    if (it.revisado) totalRevisados++;
+                    if (it.estado === 'BIEN') totalBien++;
+                    else if (it.estado === 'OBS') totalObs++;
+                    else if (it.estado === 'FALLA') totalFalla++;
+                });
+            });
+
+            const reporte = {
+                id: 'AUD-EDIF-' + Date.now(),
+                folio: 'REV-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + String(Math.floor(Math.random() * 900) + 100),
+                sucursalId: sucObj.id,
+                sucursalClave: sucObj.clave || sucObj.id,
+                sucursalNombre: sucObj.nombre,
+                fecha: fecha,
+                horaRegistro: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+                turno: turno,
+                responsable: responsable,
+                notasGenerales: notasGenerales,
+                revisionEstado: 'PENDIENTE',
+                revisadoPor: '',
+                fechaRevision: '',
+                resumen: { revisados: totalRevisados, bien: totalBien, obs: totalObs, falla: totalFalla },
+                secciones: secciones
+            };
+
+            const existentes = JSON.parse(localStorage.getItem(STORAGE_REPORTES_KEY)) || [];
+            existentes.unshift(reporte);
+            localStorage.setItem(STORAGE_REPORTES_KEY, JSON.stringify(existentes));
+
+            try {
+                const aud = JSON.parse(localStorage.getItem('opti_betesda_auditoria')) || [];
+                aud.unshift({
+                    id: reporte.id,
+                    fecha: new Date().toLocaleDateString('es-MX'),
+                    hora: reporte.horaRegistro,
+                    usuario: currentUser ? currentUser.user : responsable,
+                    sucursalId: sucObj.id,
+                    sucursalNombre: sucObj.nombre,
+                    modulo: 'Auditoría Operativa',
+                    accion: 'Reporte Guardado (Pendiente de Revisar)',
+                    detalle: `${reporte.folio} (${fecha}, ${turno}) • Revisados: ${totalRevisados}, Orden: ${totalBien}, Obs: ${totalObs}, Fallas: ${totalFalla}`
+                });
+                localStorage.setItem('opti_betesda_auditoria', JSON.stringify(aud));
+            } catch (e) {}
+
+            showToast(`Reporte ${reporte.folio} guardado como Pendiente de revisar`, 'success');
+            limpiarFormularioAuditoria();
+            renderizarReportesGuardados();
+        }
+
+        function marcarReporteComoRevisado(id) {
+            if (!puedeValidarReporte(currentUser)) {
+                showToast('Solo un administrador o encargado de Matriz puede marcar como revisado.', 'error');
+                return;
+            }
+
+            const todos = JSON.parse(localStorage.getItem(STORAGE_REPORTES_KEY)) || [];
+            const idx = todos.findIndex(r => r.id === id);
+            if (idx === -1) return;
+
+            const validador = currentUser?.user || 'Administrador';
+            const fechaRev = `${fechaHoyISO()} ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`;
+            todos[idx].revisionEstado = 'REVISADO';
+            todos[idx].revisadoPor = validador;
+            todos[idx].fechaRevision = fechaRev;
+
+            localStorage.setItem(STORAGE_REPORTES_KEY, JSON.stringify(todos));
+
+            try {
+                const aud = JSON.parse(localStorage.getItem('opti_betesda_auditoria')) || [];
+                aud.unshift({
+                    id: 'REV-VAL-' + Date.now(),
+                    fecha: new Date().toLocaleDateString('es-MX'),
+                    hora: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+                    usuario: validador,
+                    sucursalId: todos[idx].sucursalId,
+                    sucursalNombre: todos[idx].sucursalNombre,
+                    modulo: 'Auditoría Operativa',
+                    accion: 'Reporte Marcado como Revisado',
+                    detalle: `${todos[idx].folio} validado por ${validador}`
+                });
+                localStorage.setItem('opti_betesda_auditoria', JSON.stringify(aud));
+            } catch (e) {}
+
+            showToast(`Reporte ${todos[idx].folio} marcado como Revisado`, 'success');
+            renderizarReportesGuardados();
+
+            const modal = document.getElementById('modalVerReporte');
+            if (modal && !modal.classList.contains('hidden')) {
+                verReporteModal(id);
+            }
+        }
+
+        function obtenerReportesFiltrados() {
+            const todos = JSON.parse(localStorage.getItem(STORAGE_REPORTES_KEY)) || [];
+            const esAdmin = !currentUser || esUsuarioAdministrador(currentUser);
+            const sucFiltro = esAdmin ? (document.getElementById('filtroSucursalReportes')?.value || 'TODAS') : sucursalActivaId;
+            const revFiltro = document.getElementById('filtroEstadoRevision')?.value || 'TODOS';
+            const desde = document.getElementById('filtroFechaDesde')?.value || '';
+            const hasta = document.getElementById('filtroFechaHasta')?.value || '';
+            const cond = document.getElementById('filtroCondicionReporte')?.value || 'TODOS';
+
+            return todos.filter(r => {
+                if (!r) return false;
+                if (!esAdmin && r.sucursalId !== sucursalActivaId) return false;
+                if (esAdmin && sucFiltro !== 'TODAS' && r.sucursalId !== sucFiltro) return false;
+
+                const estadoRev = r.revisionEstado === 'REVISADO' ? 'REVISADO' : 'PENDIENTE';
+                if (revFiltro !== 'TODOS' && estadoRev !== revFiltro) return false;
+
+                if (desde && r.fecha < desde) return false;
+                if (hasta && r.fecha > hasta) return false;
+
+                const fallas = r.resumen?.falla || 0;
+                const obs = r.resumen?.obs || 0;
+                if (cond === 'CON_FALLAS' && fallas === 0) return false;
+                if (cond === 'CON_OBS' && obs === 0) return false;
+                if (cond === 'SIN_NOVEDAD' && (fallas > 0 || obs > 0)) return false;
+                return true;
+            });
+        }
+
+        function limpiarFiltrosFechas() {
+            if (document.getElementById('filtroFechaDesde')) document.getElementById('filtroFechaDesde').value = '';
+            if (document.getElementById('filtroFechaHasta')) document.getElementById('filtroFechaHasta').value = '';
+            if (document.getElementById('filtroEstadoRevision')) document.getElementById('filtroEstadoRevision').value = 'TODOS';
+            if (document.getElementById('filtroCondicionReporte')) document.getElementById('filtroCondicionReporte').value = 'TODOS';
+            if (document.getElementById('filtroSucursalReportes') && (!currentUser || esUsuarioAdministrador(currentUser))) {
+                document.getElementById('filtroSucursalReportes').value = 'TODAS';
+            }
+            renderizarReportesGuardados();
+        }
+
+        function renderizarReportesGuardados() {
+            const lista = document.getElementById('listaReportesGuardados');
+            if (!lista) return;
+            const filtrados = obtenerReportesFiltrados();
+            const puedeValidar = puedeValidarReporte(currentUser);
+
+            if (filtrados.length === 0) {
+                lista.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-300">No hay reportes de auditoría que coincidan con los filtros seleccionados.</div>`;
+                return;
+            }
+
+            lista.innerHTML = '';
+            filtrados.forEach(r => {
+                const fallas = r.resumen?.falla || 0;
+                const obs = r.resumen?.obs || 0;
+                const bien = r.resumen?.bien || 0;
+                const rev = r.resumen?.revisados || 0;
+                const estaRevisado = r.revisionEstado === 'REVISADO';
+
+                const badgeRevision = estaRevisado
+                    ? `<span class="bg-emerald-600 text-white px-2 py-0.5 rounded-full text-[10px] font-extrabold"><i class="fa-solid fa-circle-check"></i> Revisado (${escapeHTML(r.revisadoPor || 'Matriz/Admin')})</span>`
+                    : `<span class="bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full text-[10px] font-extrabold"><i class="fa-solid fa-clock"></i> Pendiente de revisar</span>`;
+
+                const estadoBadge = fallas > 0
+                    ? `<span class="bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-full text-[10px] font-extrabold">${fallas} Falla(s)</span>`
+                    : (obs > 0
+                        ? `<span class="bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full text-[10px] font-extrabold">${obs} Obs.</span>`
+                        : `<span class="bg-emerald-100 text-betesda-green border border-emerald-200 px-2 py-0.5 rounded-full text-[10px] font-extrabold">Todo en orden</span>`);
+
+                const botonRevisarHtml = (!estaRevisado && puedeValidar)
+                    ? `<button type="button" onclick="marcarReporteComoRevisado('${escapeHTML(r.id)}')" class="bg-betesda-yellow hover:bg-betesda-gold text-betesda-darkgreen font-extrabold px-2.5 py-1.5 rounded-xl text-[11px] transition flex items-center gap-1">
+                           <i class="fa-solid fa-check"></i> Revisado
+                       </button>`
+                    : '';
+
+                lista.innerHTML += `
+                    <div class="p-3 rounded-2xl bg-slate-50 border border-betesda-lightgreen space-y-2">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-xs font-extrabold text-betesda-green"><i class="fa-regular fa-calendar"></i> ${escapeHTML(r.fecha)}</span>
+                                <span class="font-mono text-[11px] font-extrabold text-betesda-darkgreen">${escapeHTML(r.folio)}</span>
+                                <span class="bg-white border border-slate-200 px-2 py-0.5 rounded-lg text-[10px] font-bold text-slate-700">${escapeHTML(r.sucursalClave || r.sucursalId)} - ${escapeHTML(r.sucursalNombre)}</span>
+                            </div>
+                            <div class="flex items-center gap-1 flex-wrap">
+                                ${badgeRevision}
+                                ${estadoBadge}
+                            </div>
+                        </div>
+                        <div class="text-[11px] text-slate-600">
+                            Turno: <strong>${escapeHTML(r.turno || '-')}</strong> (${escapeHTML(r.horaRegistro || '')}) • Resp.: <strong>${escapeHTML(r.responsable || '-')}</strong> • Rev.: <strong>${rev}</strong> • Orden: <strong>${bien}</strong>
+                            ${estaRevisado && r.fechaRevision ? `• Validado: <strong>${escapeHTML(r.fechaRevision)}</strong>` : ''}
+                            ${r.notasGenerales ? `<div class="italic text-slate-700 mt-0.5">"${escapeHTML(r.notasGenerales)}"</div>` : ''}
+                        </div>
+                        <div class="flex items-center justify-end gap-1.5 flex-wrap pt-1 border-t border-slate-200/70">
+                            ${botonRevisarHtml}
+                            <button type="button" onclick="verReporteModal('${escapeHTML(r.id)}')" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold px-2.5 py-1.5 rounded-xl text-[11px] transition flex items-center gap-1">
+                                <i class="fa-solid fa-eye"></i> Ver
+                            </button>
+                            <button type="button" onclick="descargarPDFReporte('${escapeHTML(r.id)}')" class="bg-emerald-700 hover:bg-betesda-darkgreen text-white font-extrabold px-2.5 py-1.5 rounded-xl text-[11px] transition flex items-center gap-1">
+                                <i class="fa-solid fa-file-pdf text-betesda-yellow"></i> PDF
+                            </button>
+                            <button type="button" onclick="imprimirReportePorId('${escapeHTML(r.id)}')" class="bg-slate-700 hover:bg-slate-800 text-white font-bold px-2.5 py-1.5 rounded-xl text-[11px] transition flex items-center gap-1">
+                                <i class="fa-solid fa-print"></i> Imprimir
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function buscarReportePorId(id) {
+            const todos = JSON.parse(localStorage.getItem(STORAGE_REPORTES_KEY)) || [];
+            return todos.find(r => r.id === id) || null;
+        }
+
+        function etiquetaEstado(estado) {
+            if (estado === 'FALLA') return 'Falla';
+            if (estado === 'OBS') return 'Observación';
+            return 'En orden';
+        }
+
+        function etiquetaRevisionReporte(r) {
+            if (r.revisionEstado === 'REVISADO') {
+                return `Revisado por ${r.revisadoPor || 'Matriz/Admin'}${r.fechaRevision ? ` (${r.fechaRevision})` : ''}`;
+            }
+            return 'Pendiente de revisar';
+        }
+
+        function verReporteModal(id) {
+            const r = buscarReportePorId(id);
+            if (!r) return;
+
+            const estaRevisado = r.revisionEstado === 'REVISADO';
+            const puedeValidar = puedeValidarReporte(currentUser);
+
+            document.getElementById('tituloModalReporte').textContent = `${r.folio} • ${r.sucursalNombre}`;
+            document.getElementById('subtituloModalReporte').textContent = `Fecha: ${r.fecha} (${r.turno || ''}) • Responsable: ${r.responsable || '-'} • Estado: ${etiquetaRevisionReporte(r)}`;
+
+            let html = `
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-betesda-softgreen p-3 rounded-2xl border border-betesda-lightgreen text-center font-bold">
+                    <div class="text-betesda-darkgreen">Revisados: ${r.resumen?.revisados || 0}</div>
+                    <div class="text-emerald-700">En orden: ${r.resumen?.bien || 0}</div>
+                    <div class="text-amber-700">Observaciones: ${r.resumen?.obs || 0}</div>
+                    <div class="text-rose-700">Fallas: ${r.resumen?.falla || 0}</div>
+                </div>
+            `;
+
+            (r.secciones || []).forEach(sec => {
+                html += `<div class="border border-slate-200 rounded-2xl p-3 space-y-2"><div class="font-extrabold text-betesda-green uppercase text-[11px]">${escapeHTML(sec.titulo)}</div>`;
+                (sec.items || []).forEach(it => {
+                    const cls = it.estado === 'FALLA' ? 'text-rose-700 font-extrabold' : (it.estado === 'OBS' ? 'text-amber-700 font-extrabold' : 'text-emerald-700 font-bold');
+                    html += `
+                        <div class="flex flex-col sm:flex-row sm:justify-between gap-1 border-t border-slate-100 pt-1.5">
+                            <div>
+                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 mr-1">${it.revisado ? '✓ Revisado' : 'Sin marcar'}</span>
+                                <span class="font-bold text-slate-800">${escapeHTML(it.titulo)}</span>
+                                ${it.nota ? `<div class="text-[11px] text-slate-700 font-semibold mt-0.5 pl-1">Detalle: ${escapeHTML(it.nota)}</div>` : ''}
+                            </div>
+                            <span class="${cls} shrink-0">${escapeHTML(etiquetaEstado(it.estado))}</span>
+                        </div>
+                    `;
+                });
+                if (sec.observacionesGenerales) {
+                    html += `<div class="bg-betesda-softgreen/70 border border-betesda-lightgreen rounded-xl p-2 text-[11px]"><strong>Observaciones generales del bloque:</strong> ${escapeHTML(sec.observacionesGenerales)}</div>`;
+                }
+                html += `</div>`;
+            });
+
+            if (r.notasGenerales) {
+                html += `<div class="bg-slate-50 border border-slate-200 rounded-2xl p-3"><strong>Observaciones generales:</strong> ${escapeHTML(r.notasGenerales)}</div>`;
+            }
+
+            const btnRevModal = document.getElementById('btnMarcarRevisadoModal');
+            if (!estaRevisado && puedeValidar) {
+                btnRevModal.classList.remove('hidden');
+                btnRevModal.onclick = () => marcarReporteComoRevisado(r.id);
+            } else {
+                btnRevModal.classList.add('hidden');
+            }
+
+            document.getElementById('contenidoModalReporte').innerHTML = html;
+            document.getElementById('btnDescargarPDFModal').onclick = () => descargarPDFReporte(r.id);
+            document.getElementById('btnImprimirReporteModal').onclick = () => imprimirReportePorId(r.id);
+            document.getElementById('modalVerReporte').classList.remove('hidden');
+        }
+
+        function cerrarModalReporte() {
+            document.getElementById('modalVerReporte').classList.add('hidden');
+        }
+
+        function imprimirReportePorId(id) {
+            const r = buscarReportePorId(id);
+            if (!r) return;
+
+            let seccionesHtml = '';
+            (r.secciones || []).forEach(sec => {
+                let rows = (sec.items || []).map(it => `
+                    <tr>
+                        <td style="border:1px solid #000;padding:4px;text-align:center;">${it.revisado ? 'Sí' : 'No'}</td>
+                        <td style="border:1px solid #000;padding:4px;font-weight:bold;">${escapeHTML(it.titulo)}</td>
+                        <td style="border:1px solid #000;padding:4px;font-weight:bold;">${escapeHTML(etiquetaEstado(it.estado))}</td>
+                        <td style="border:1px solid #000;padding:4px;">${escapeHTML(it.nota || '-')}</td>
+                    </tr>
+                `).join('');
+
+                seccionesHtml += `
+                    <h4 style="margin:10px 0 4px 0;font-size:12px;text-transform:uppercase;">${escapeHTML(sec.titulo)}</h4>
+                    <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                        <thead>
+                            <tr>
+                                <th style="border:1px solid #000;padding:4px;width:65px;">Revisado</th>
+                                <th style="border:1px solid #000;padding:4px;text-align:left;">Punto</th>
+                                <th style="border:1px solid #000;padding:4px;text-align:left;width:110px;">Estatus</th>
+                                <th style="border:1px solid #000;padding:4px;text-align:left;">Observación</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                    ${sec.observacionesGenerales ? `<p style="margin:4px 0 0 0;font-size:11px;"><strong>Observaciones generales (${escapeHTML(sec.titulo)}):</strong> ${escapeHTML(sec.observacionesGenerales)}</p>` : ''}
+                `;
+            });
+
+            const printArea = document.getElementById('printArea');
+            printArea.innerHTML = `
+                <div style="font-family:sans-serif;color:#000;">
+                    <h2 style="margin:0;font-size:16px;text-transform:uppercase;">ÓPTICA BETESDA — REPORTE DE AUDITORÍA OPERATIVA</h2>
+                    <p style="margin:4px 0 10px 0;font-size:12px;">
+                        <strong>Folio:</strong> ${escapeHTML(r.folio)} |
+                        <strong>Sucursal:</strong> ${escapeHTML(r.sucursalClave || r.sucursalId)} - ${escapeHTML(r.sucursalNombre)} |
+                        <strong>Fecha:</strong> ${escapeHTML(r.fecha)} (${escapeHTML(r.turno || '')}) |
+                        <strong>Responsable:</strong> ${escapeHTML(r.responsable || '-')}
+                    </p>
+                    <p style="margin:4px 0 8px 0;font-size:12px;">
+                        <strong>Validación:</strong> ${escapeHTML(etiquetaRevisionReporte(r))} |
+                        <strong>Resumen:</strong> Revisados: ${r.resumen?.revisados || 0} | En orden: ${r.resumen?.bien || 0} | Observaciones: ${r.resumen?.obs || 0} | Fallas: ${r.resumen?.falla || 0}
+                    </p>
+                    ${seccionesHtml}
+                    ${r.notasGenerales ? `<p style="margin-top:10px;font-size:12px;"><strong>Observaciones generales:</strong> ${escapeHTML(r.notasGenerales)}</p>` : ''}
+                </div>
+            `;
+            printArea.style.display = 'block';
+            setTimeout(() => {
+                window.print();
+                printArea.style.display = 'none';
+            }, 150);
+        }
+
+        function agregarReporteAPDF(doc, r, esPrimeraPagina) {
+            if (!esPrimeraPagina) {
+                doc.addPage();
+            }
+
+            doc.setFillColor(0, 104, 55);
+            doc.rect(14, 12, 182, 14, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text('OPTICA BETESDA - REPORTE DE AUDITORIA OPERATIVA', 18, 21);
+
+            doc.setTextColor(26, 37, 30);
+            doc.setFontSize(9);
+            doc.setFont('helvetica', 'normal');
+            const metaLine1 = `Folio: ${r.folio}   |   Sucursal: ${r.sucursalClave || r.sucursalId} - ${r.sucursalNombre}   |   Fecha: ${r.fecha} (${r.turno || ''})`;
+            const metaLine2 = `Responsable: ${r.responsable || '-'}   |   Estado: ${etiquetaRevisionReporte(r)}`;
+            const metaLine3 = `Revisados: ${r.resumen?.revisados || 0}   |   En orden: ${r.resumen?.bien || 0}  |  Obs: ${r.resumen?.obs || 0}  |  Fallas: ${r.resumen?.falla || 0}`;
+            doc.text(metaLine1, 14, 32);
+            doc.text(metaLine2, 14, 37);
+            doc.text(metaLine3, 14, 42);
+
+            let currentY = 46;
+            (r.secciones || []).forEach(sec => {
+                const bodyRows = (sec.items || []).map(it => [
+                    it.revisado ? 'Si' : 'No',
+                    it.titulo,
+                    etiquetaEstado(it.estado),
+                    it.nota || '-'
+                ]);
+
+                doc.autoTable({
+                    startY: currentY,
+                    head: [['Rev.', sec.titulo, 'Estatus', 'Observacion']],
+                    body: bodyRows,
+                    theme: 'grid',
+                    styles: { fontSize: 8, cellPadding: 2, textColor: [26, 37, 30] },
+                    headStyles: { fillColor: [215, 236, 217], textColor: [0, 77, 40], fontStyle: 'bold' },
+                    columnStyles: {
+                        0: { cellWidth: 14, halign: 'center' },
+                        1: { cellWidth: 66, fontStyle: 'bold' },
+                        2: { cellWidth: 28 },
+                        3: { cellWidth: 74 }
+                    },
+                    margin: { left: 14, right: 14 }
+                });
+
+                currentY = doc.lastAutoTable.finalY + 3;
+
+                if (sec.observacionesGenerales) {
+                    if (currentY > 268) {
+                        doc.addPage();
+                        currentY = 18;
+                    }
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(8);
+                    doc.text(`Observaciones generales (${sec.titulo}):`, 14, currentY);
+                    doc.setFont('helvetica', 'normal');
+                    const splitSec = doc.splitTextToSize(sec.observacionesGenerales, 180);
+                    doc.text(splitSec, 14, currentY + 4);
+                    currentY += (splitSec.length * 4) + 5;
+                } else {
+                    currentY += 3;
+                }
+            });
+
+            if (r.notasGenerales) {
+                if (currentY > 265) {
+                    doc.addPage();
+                    currentY = 18;
+                }
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(9);
+                doc.text('Observaciones Generales:', 14, currentY);
+                doc.setFont('helvetica', 'normal');
+                const splitNotas = doc.splitTextToSize(r.notasGenerales, 180);
+                doc.text(splitNotas, 14, currentY + 5);
+            }
+        }
+
+        function crearInstanciaPDF() {
+            const jspdfLib = window.jspdf;
+            if (!jspdfLib || !jspdfLib.jsPDF) {
+                showToast('No se pudo cargar la librería PDF. Verifica tu conexión a internet.', 'error');
+                return null;
+            }
+            return new jspdfLib.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+        }
+
+        function descargarPDFReporte(id) {
+            const r = buscarReportePorId(id);
+            if (!r) return;
+            const doc = crearInstanciaPDF();
+            if (!doc) return;
+
+            agregarReporteAPDF(doc, r, true);
+            doc.save(`auditoria_${r.sucursalNombre.toLowerCase().replace(/\s+/g, '_')}_${r.fecha}_${r.folio}.pdf`);
+            showToast(`PDF generado para ${r.folio}`, 'success');
+        }
+
+        function showToast(msg, type = 'success') {
+            const t = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            if (!t) return;
+            document.getElementById('toastMessage').textContent = msg;
+            if (icon) {
+                icon.className = type === 'error'
+                    ? 'fa-solid fa-circle-xmark text-rose-400'
+                    : 'fa-solid fa-circle-check text-betesda-yellow';
+            }
+            t.classList.remove('translate-y-24', 'opacity-0');
+            t.classList.add('translate-y-0', 'opacity-100');
+            setTimeout(() => {
+                t.classList.remove('translate-y-0', 'opacity-100');
+                t.classList.add('translate-y-24', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
