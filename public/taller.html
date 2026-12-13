@@ -1,0 +1,1591 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Módulo de Taller - Óptica Betesda</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        betesda: {
+                            green: '#006837',
+                            darkgreen: '#004d28',
+                            lightgreen: '#d7ecd9',
+                            softgreen: '#f2f8f3',
+                            yellow: '#fdb813',
+                            gold: '#e2a30d',
+                            charcoal: '#1a251e'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @media print {
+            @page {
+                size: 80mm 200mm;
+                margin: 0mm;
+            }
+            body, html {
+                width: 80mm;
+                height: 200mm;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: hidden !important;
+            }
+            body * { visibility: hidden; }
+            #printArea, #printArea * { visibility: visible; }
+            #printArea { 
+                display: block !important; 
+                position: absolute !important; 
+                left: 0 !important; 
+                top: 0 !important; 
+                width: 76mm !important; 
+                max-width: 76mm !important;
+                height: 196mm !important;
+                max-height: 196mm !important;
+                margin: 0 auto !important;
+                padding: 2mm !important; 
+                background: white !important; 
+                overflow: hidden !important;
+                page-break-after: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-betesda-softgreen text-betesda-charcoal min-h-screen flex flex-col overflow-hidden">
+
+    <!-- LOGIN SCREEN -->
+    <div id="loginScreen" class="fixed inset-0 z-50 bg-betesda-green flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl border-4 border-betesda-yellow p-8 w-full max-w-md space-y-6">
+            <div class="text-center space-y-2">
+                <div class="bg-betesda-softgreen w-16 h-16 mx-auto rounded-2xl flex items-center justify-center border-2 border-betesda-green shadow-inner">
+                    <i class="fa-solid fa-hand-holding-heart text-3xl text-betesda-green"></i>
+                </div>
+                <h1 class="text-2xl font-extrabold text-betesda-green uppercase">ÓPTICA BETESDA</h1>
+                <p class="text-xs text-slate-500 font-medium">Control de Acceso al Módulo de Taller</p>
+            </div>
+            <form onsubmit="event.preventDefault(); handleLogin();" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-betesda-green uppercase mb-1">Usuario</label>
+                    <input type="text" id="loginUser" required class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-2xl p-3 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-betesda-green uppercase mb-1">Contraseña</label>
+                    <input type="password" id="loginPass" required class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-2xl p-3 text-sm">
+                </div>
+                <button type="submit" class="w-full bg-betesda-green text-white font-bold py-3 rounded-2xl shadow-lg">Iniciar Sesión</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- APP CONTAINER -->
+    <div id="appContainer" class="flex flex-col h-screen overflow-hidden hidden">
+        <header class="bg-betesda-green text-white shadow-md no-print border-b-4 border-betesda-yellow shrink-0 z-40">
+            <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex justify-between items-center">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-white p-2 rounded-xl border border-betesda-yellow">
+                        <i class="fa-solid fa-hand-holding-heart text-xl text-betesda-green"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base font-extrabold text-white uppercase flex items-center gap-2">
+                            BETESDA <span class="text-[10px] bg-betesda-yellow text-betesda-darkgreen px-2 py-0.5 rounded-full">ÓPTICA</span>
+                            <span id="badgeSucursalActiva" class="text-[10px] bg-betesda-darkgreen text-betesda-yellow border border-betesda-yellow/50 px-2.5 py-0.5 rounded-full font-mono">SUC-001 • Matriz</span>
+                        </h1>
+                        <p class="text-[10px] text-betesda-lightgreen font-medium">Módulo de Taller / Laboratorio Centralizado</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="text-right hidden sm:block">
+                        <span id="navUserName" class="block text-xs font-bold text-betesda-yellow">Admin</span>
+                        <span id="navUserRole" class="block text-[10px] text-betesda-lightgreen">Administrador</span>
+                    </div>
+                    <button onclick="logout()" class="bg-betesda-darkgreen hover:bg-rose-700 text-white text-xs font-semibold px-3 py-1.5 rounded-xl transition border border-betesda-yellow/40 flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-power-off text-betesda-yellow"></i> <span>Salir</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="flex-grow flex flex-col md:flex-row max-w-[1600px] w-full mx-auto overflow-hidden">
+            <!-- BARRA LATERAL UNIFICADA (ORDEN 1 AL 15) -->
+            <aside id="sidebar" onmouseenter="expandSidebar()" onmouseleave="startSidebarTimer()" class="w-full md:w-16 transition-all duration-300 ease-in-out bg-white border-r border-betesda-lightgreen p-3 space-y-2 shrink-0 overflow-y-auto no-print z-30">
+                <div class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider px-2 mb-2 whitespace-nowrap">Navegación</div>
+                <a href="index.html" data-module="index.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-barcode text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">1. Registro de Productos</span>
+                </a>
+                <a href="catalogo_micas.html" data-module="catalogo_micas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-glasses text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">2. Catálogo Micas</span>
+                </a>
+                <a href="servicios.html" data-module="servicios.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-screwdriver-wrench text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">3. Gestión de Servicios</span>
+                </a>
+                <a href="inventario.html" data-module="inventario.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-file-invoice-dollar text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">4. Registro de Facturas</span>
+                </a>
+                <a href="etiquetado.html" data-module="etiquetado.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-tags text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">5. Etiquetado Rápido</span>
+                </a>
+                <a href="existencias.html" data-module="existencias.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-boxes-stacked text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">6. Existencia / Inventario</span>
+                </a>
+                <a href="entrada_directa.html" data-module="entrada_directa.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-sliders text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">7. Entrada / Ajuste</span>
+                </a>
+                <a href="ventas.html" data-module="ventas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-cash-register text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">8. Punto de Venta</span>
+                </a>
+                <a href="taller.html" data-module="taller.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition bg-betesda-lightgreen/60 text-betesda-darkgreen border-2 border-betesda-green whitespace-nowrap">
+                    <i class="fa-solid fa-hammer text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">9. Módulo Taller</span>
+                </a>
+                <a href="sucursales.html" data-module="sucursales.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-store text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">10. Gestión de Sucursales</span>
+                </a>
+                <a href="rutas.html" data-module="rutas.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-route text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">11. Rutas y Traslado</span>
+                </a>
+                <a href="historial.html" data-module="historial.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-clock-rotate-left text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">12. Historial Auditoría</span>
+                </a>
+                <a href="loggin.html" data-module="loggin.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-users-gear text-betesda-gold text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">13. Gestión de Usuarios</span>
+                </a>
+                <a href="medicamentos.html" data-module="medicamentos.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-pills text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">14. Medicamentos</span>
+                </a>
+                <a href="auditoria_operativa.html" data-module="auditoria_operativa.html" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-bold transition text-slate-600 hover:bg-betesda-softgreen whitespace-nowrap">
+                    <i class="fa-solid fa-clipboard-check text-betesda-green text-base w-5 text-center shrink-0"></i> 
+                    <span class="sidebar-text hidden opacity-0 transition-opacity duration-200">15. Auditoría Operativa</span>
+                </a>
+            </aside>
+
+            <!-- CONTENIDO PRINCIPAL: 2 COLUMNAS -->
+            <main class="flex-grow p-4 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-4 h-[calc(100vh-70px)]">
+                
+                <!-- COLUMNA IZQUIERDA (5 Cols): LISTA DE ÓRDENES DE TALLER PENDIENTES -->
+                <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-betesda-lightgreen/80 p-4 flex flex-col space-y-3 h-full overflow-hidden">
+                    <div class="flex justify-between items-center border-b border-betesda-lightgreen pb-2">
+                        <h3 class="text-xs font-bold text-betesda-green uppercase flex items-center gap-1.5">
+                            <i class="fa-solid fa-hammer text-betesda-yellow"></i> Órdenes de Taller Pendientes
+                        </h3>
+                        <span id="lblCountTaller" class="text-[10px] bg-betesda-softgreen text-betesda-darkgreen font-bold px-2.5 py-1 rounded-full border border-betesda-lightgreen font-mono">0</span>
+                    </div>
+
+                    <!-- BUSCADOR EN LISTA -->
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                        </span>
+                        <input type="text" id="busquedaTallerInput" oninput="renderizarListaTaller()" placeholder="Buscar por paciente, nota o sucursal..." class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl pl-9 pr-3 py-2 text-xs font-medium outline-none focus:border-betesda-green">
+                    </div>
+
+                    <!-- LISTA SCROLLABLE -->
+                    <div id="listaOrdenesTaller" class="flex-grow overflow-y-auto space-y-2 pr-1">
+                        <div class="p-4 text-center text-slate-400 text-xs">No hay órdenes de taller pendientes.</div>
+                    </div>
+                </div>
+
+                <!-- COLUMNA DERECHA (7 Cols): VISTA PREVIA Y REGISTRO DE ÓRDENES TERMINADAS -->
+                <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-betesda-lightgreen/80 p-4 flex flex-col space-y-3 h-full overflow-hidden">
+                    <div class="flex justify-between items-center border-b border-betesda-lightgreen pb-2 shrink-0 flex-wrap gap-2">
+                        <h3 class="text-xs font-bold text-betesda-green uppercase flex items-center gap-1.5">
+                            <i class="fa-solid fa-eye text-betesda-yellow"></i> Vista Previa de Orden de Laboratorio
+                        </h3>
+                        <div class="flex items-center gap-2">
+                            <button id="btnAceptarEnMatriz" onclick="aceptarOrdenEnMatrizActual()" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-xl text-xs shadow transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-check"></i> Aceptar en Matriz
+                            </button>
+                            <button id="btnConfirmarEntregaSucursal" onclick="confirmarEntregaEnSucursalActual()" class="hidden bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold px-3 py-1.5 rounded-xl text-xs shadow transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-box-check"></i> Marcar Entregado
+                            </button>
+                            <button id="btnMarcarTerminadoActual" onclick="marcarTerminadoActual()" disabled class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl text-xs shadow transition flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
+                                <i class="fa-solid fa-check-double"></i> Terminado
+                            </button>
+                            <button id="btnImprimirOrdenSeleccionada" onclick="imprimirOrdenActual()" disabled class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-1.5 rounded-xl text-xs shadow transition flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
+                                <i class="fa-solid fa-print"></i> Imprimir Orden
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- CONTENEDOR DE LA VISTA PREVIA -->
+                    <div id="contenedorDetalleTaller" class="h-[230px] shrink-0 overflow-y-auto bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-4 flex flex-col items-center justify-center text-slate-400 text-xs">
+                        <i class="fa-solid fa-glasses text-3xl mb-1 text-slate-300"></i>
+                        <span>Selecciona una orden de la lista izquierda o inferior para visualizar su información.</span>
+                    </div>
+
+                    <!-- SECCIÓN INFERIOR: REGISTRO DE ÓRDENES TERMINADAS / EN ESPERA -->
+                    <div class="flex-grow flex flex-col space-y-2 border-t-2 border-betesda-lightgreen pt-3 overflow-hidden">
+                        <div class="flex justify-between items-center shrink-0">
+                            <h3 class="text-xs font-bold text-betesda-green uppercase flex items-center gap-1.5">
+                                <i class="fa-solid fa-check-double text-betesda-yellow"></i> Órdenes Terminadas / En Espera
+                            </h3>
+                            <span id="lblCountTerminadas" class="text-[10px] bg-emerald-50 text-betesda-green font-bold px-2 py-0.5 rounded-full border border-betesda-lightgreen font-mono">0</span>
+                        </div>
+
+                        <!-- BUSCADOR DE TERMINADAS -->
+                        <div class="relative shrink-0">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                                <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                            </span>
+                            <input type="text" id="busquedaTerminadasInput" oninput="renderizarListaTerminadas()" placeholder="Buscar orden terminada por paciente, nota o sucursal..." class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl pl-9 pr-3 py-1.5 text-xs font-medium outline-none focus:border-betesda-green">
+                        </div>
+
+                        <!-- LISTA SCROLLABLE DE TERMINADAS -->
+                        <div id="listaOrdenesTerminadas" class="flex-grow overflow-y-auto space-y-1.5 pr-1">
+                            <div class="p-3 text-center text-slate-400 text-xs">No hay órdenes terminadas registradas.</div>
+                        </div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAL FLOTANTE PARA CONFIRMAR NOTA TERMINADA -->
+    <div id="modalConfirmarTerminado" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl shadow-2xl border-4 border-betesda-yellow p-6 w-full max-w-md space-y-4">
+            <div class="flex justify-between items-center border-b border-betesda-lightgreen pb-2">
+                <h3 class="text-base font-bold text-betesda-green uppercase flex items-center gap-2">
+                    <i class="fa-solid fa-check-double text-betesda-yellow"></i> Confirmar Orden Terminada
+                </h3>
+                <button onclick="cerrarModalTerminado()" class="text-slate-400 hover:text-slate-600 font-bold text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <p id="lblTextoConfirmacionTerminado" class="text-xs text-slate-600 font-medium leading-relaxed">
+                Para confirmar que la orden está terminada, por favor escribe el número de nota/factura:
+            </p>
+
+            <div>
+                <input type="text" id="inputConfirmarNota" placeholder="Ej. NOTA-001" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-3 text-xs font-mono font-bold outline-none focus:border-betesda-green text-center tracking-wider">
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="cerrarModalTerminado()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2.5 rounded-xl text-xs">Cancelar</button>
+                <button type="button" onclick="ejecutarMarcarTerminado()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs shadow">Confirmar y Pasar a En Espera de Envío</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="printArea" style="display: none;"></div>
+
+    <div id="toast" class="fixed bottom-6 right-6 bg-betesda-darkgreen text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2 transition-all transform translate-y-24 opacity-0 z-50 text-xs border-2 border-betesda-yellow">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-betesda-yellow"></i>
+        <span id="toastMessage" class="font-bold"></span>
+    </div>
+
+    <script>
+        const ALL_MODULES = [
+            'index.html',
+            'catalogo_micas.html',
+            'servicios.html',
+            'inventario.html',
+            'etiquetado.html',
+            'existencias.html',
+            'entrada_directa.html',
+            'ventas.html',
+            'taller.html',
+            'sucursales.html',
+            'rutas.html',
+            'historial.html',
+            'loggin.html',
+            'medicamentos.html',
+            'auditoria_operativa.html'
+        ];
+
+        let defaultAdmin = {
+            user: 'Admin',
+            pass: 'Alex150515',
+            role: 'Administrador',
+            sucursalId: 'TODAS',
+            modulos: ALL_MODULES
+        };
+
+        let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
+        let usersDB = (storedUsers && storedUsers.length > 0) ? storedUsers : [defaultAdmin];
+        let currentUser = null;
+        let sidebarTimer = null;
+
+        let sucursalesDB = JSON.parse(localStorage.getItem('opti_betesda_sucursales')) || [
+            { id: 'SUC-001', nombre: 'Matriz', esMatriz: true, estatus: 'Activa' }
+        ];
+        let sucursalActivaId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa') || 'SUC-001';
+
+        let ventasRealizadasDB = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+        let ordenesTallerDB = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
+        let rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+        let ordenSeleccionadaKey = null;
+
+        function escapeHTML(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function normalizarFolioTallerRuta(valor) {
+            return String(valor || '').trim().toUpperCase();
+        }
+
+        function construirOrdenKey(sucursalId, nota, fallbackId = '') {
+            const suc = normalizarFolioTallerRuta(sucursalId || 'SUC-001');
+            const numNota = normalizarFolioTallerRuta(nota || fallbackId);
+            return `${suc}::${numNota || normalizarFolioTallerRuta(fallbackId)}`;
+        }
+
+        function obtenerArmazonDeOrden(orden) {
+            if (!orden) return 'No especificado';
+
+            const buscarEnItems = (items) => {
+                if (!Array.isArray(items)) return [];
+                return items
+                    .filter(it => {
+                        if (!it) return false;
+                        const tipo = String(it.tipo || '').trim().toUpperCase();
+                        if (tipo === 'MICA' || tipo === 'SERVICIO' || tipo === 'MEDICAMENTO') return false;
+                        if (it.rx && tipo !== 'PRODUCTO' && tipo !== 'ARMAZON' && tipo !== 'ARMAZÓN') return false;
+                        return Boolean(it.nombre || it.rawProducto?.marcaNombre || it.rawProducto?.modeloNombre);
+                    })
+                    .map(it => {
+                        const nombreBase = it.nombre || `${it.rawProducto?.marcaNombre || ''} ${it.rawProducto?.modeloNombre || ''}`.trim();
+                        const cant = parseInt(it.cantidad, 10) || 1;
+                        const tipoArm = it.tipoArmazonVenta ? ` (${it.tipoArmazonVenta})` : '';
+                        return cant > 1 ? `${cant}x ${nombreBase}${tipoArm}` : `${nombreBase}${tipoArm}`;
+                    });
+            };
+
+            let armazones = buscarEnItems(orden.items);
+
+            if (armazones.length === 0) {
+                const ventasGuardadas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+                const ventaMatch = ventasGuardadas.find(v => v && !v.cancelada && coincideOrdenConRegistro(v, orden));
+                if (ventaMatch) {
+                    armazones = buscarEnItems(ventaMatch.items);
+                }
+            }
+
+            if (armazones.length > 0) {
+                return armazones.join(' • ');
+            }
+
+            const tipoRx = (orden.items || []).find(i => i.rx?.tipoArmazon)?.rx?.tipoArmazon;
+            return tipoRx ? tipoRx : 'Armazón Paciente / No especificado';
+        }
+
+        function obtenerTimestampLocalISO() {
+            const d = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        }
+
+        function registrarEventoBitacoraEnVenta(orden, tituloEvento, ordenEtapa, extraTexto = '') {
+            if (!orden) return;
+            const fechaHoraISO = obtenerTimestampLocalISO();
+            const quien = currentUser ? currentUser.user : 'Admin';
+            const sucActual = getNombreSucursal(sucursalActivaId);
+
+            let ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            let cambio = false;
+
+            ventas = ventas.map(v => {
+                if (!v || v.cancelada || !coincideOrdenConRegistro(v, orden)) return v;
+                cambio = true;
+                const bitacora = Array.isArray(v.bitacoraEventos) ? [...v.bitacoraEventos] : [];
+                bitacora.push({
+                    orden: ordenEtapa,
+                    fechaHora: fechaHoraISO,
+                    titulo: tituloEvento,
+                    quien,
+                    sucursal: sucActual,
+                    extra: extraTexto
+                });
+                return { ...v, bitacoraEventos: bitacora };
+            });
+
+            if (cambio) {
+                ventasRealizadasDB = ventas;
+                localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventas));
+            }
+        }
+
+        // Alcance multi-sucursal (NO otorga automáticamente todos los módulos)
+        function tieneAccesoGlobalSucursales(userObj) {
+            if (!userObj) return false;
+            const u = String(userObj.user || '').trim().toLowerCase();
+            const r = String(userObj.role || '').trim().toLowerCase();
+            const s = String(userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || '').trim().toUpperCase();
+            return u === 'admin' || r.includes('administrador') || s === 'TODAS' || s === 'ALL' || userObj.accesoGlobalSucursales === true;
+        }
+
+        // Solo el usuario principal 'Admin' tiene bypass total de módulos
+        function esAdminPrincipalSistema(userObj) {
+            if (!userObj) return false;
+            return String(userObj.user || '').trim().toLowerCase() === 'admin';
+        }
+
+        function obtenerModulosPermitidosUsuario(userObj) {
+            if (!userObj) return [];
+            if (esAdminPrincipalSistema(userObj)) {
+                return Array.isArray(userObj.modulos) && userObj.modulos.length > 0
+                    ? [...userObj.modulos]
+                    : [...ALL_MODULES];
+            }
+            return Array.isArray(userObj.modulos) ? [...userObj.modulos] : [];
+        }
+
+        function refrescarSucursales() {
+            const saved = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
+            if (Array.isArray(saved) && saved.length > 0) {
+                sucursalesDB = saved;
+            }
+            sucursalActivaId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa') || sucursalActivaId || 'SUC-001';
+            if (currentUser && !tieneAccesoGlobalSucursales(currentUser) && currentUser.sucursalId) {
+                sucursalActivaId = currentUser.sucursalId;
+            }
+        }
+
+        window.onload = function() {
+            let adminFound = usersDB.find(u => u.user === 'Admin');
+            if (adminFound) {
+                const modulosActuales = Array.isArray(adminFound.modulos) ? adminFound.modulos : [];
+                const faltantes = ALL_MODULES.filter(m => !modulosActuales.includes(m));
+                if (faltantes.length > 0) {
+                    adminFound.modulos = [...modulosActuales, ...faltantes];
+                    localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
+                }
+            }
+            checkSession();
+            refrescarSucursales();
+            sincronizarOrdenesConVentas();
+            actualizarBadgeSucursal();
+            renderizarListaTaller();
+            renderizarListaTerminadas();
+        };
+
+        function getNombreSucursal(sucId) {
+            refrescarSucursales();
+            if (!sucId) return 'Matriz';
+            const found = sucursalesDB.find(s => s.id === sucId || s.clave === sucId);
+            return found ? found.nombre : sucId;
+        }
+
+        function esSucursalMatriz(sucId) {
+            refrescarSucursales();
+            const target = String(sucId || 'SUC-001').trim();
+            if (!target || target === 'SUC-001') return true;
+            const found = sucursalesDB.find(s => s.id === target || s.clave === target);
+            return found ? Boolean(found.esMatriz) : false;
+        }
+
+        function esMatrizActiva() {
+            refrescarSucursales();
+            return esSucursalMatriz(sucursalActivaId);
+        }
+
+        function actualizarBadgeSucursal() {
+            refrescarSucursales();
+            const badge = document.getElementById('badgeSucursalActiva');
+            if (!badge) return;
+            const nombre = getNombreSucursal(sucursalActivaId);
+            badge.textContent = `${sucursalActivaId} • ${nombre}`;
+        }
+
+        function registrarAuditoria(accion, detalle) {
+            try {
+                let historial = JSON.parse(localStorage.getItem('opti_betesda_auditoria')) || [];
+                const ahora = new Date();
+                historial.unshift({
+                    id: 'AUD-' + Date.now(),
+                    fecha: ahora.toLocaleDateString('es-MX'),
+                    hora: ahora.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+                    usuario: currentUser ? currentUser.user : 'Sistema',
+                    sucursalId: sucursalActivaId,
+                    sucursalNombre: getNombreSucursal(sucursalActivaId),
+                    modulo: 'Taller',
+                    accion: accion,
+                    detalle: detalle
+                });
+                localStorage.setItem('opti_betesda_auditoria', JSON.stringify(historial));
+            } catch (e) {}
+        }
+
+        function coincideOrdenConRegistro(registro, orden) {
+            if (!registro || !orden) return false;
+            const regNota = normalizarFolioTallerRuta(registro.nota || registro.folio || registro.id);
+            const ordNota = normalizarFolioTallerRuta(orden.nota || orden.folio || orden.id);
+            if (!regNota || regNota !== ordNota) return false;
+
+            const regSuc = normalizarFolioTallerRuta(registro.sucursalId || registro.sucursalOrigenId || 'SUC-001');
+            const ordSuc = normalizarFolioTallerRuta(orden.sucursalId || orden.sucursalOrigenId || 'SUC-001');
+
+            if (registro.ordenKey && orden.ordenKey) {
+                return normalizarFolioTallerRuta(registro.ordenKey) === normalizarFolioTallerRuta(orden.ordenKey);
+            }
+            if (registro.id && orden.id && normalizarFolioTallerRuta(registro.id) === normalizarFolioTallerRuta(orden.id) && regSuc === ordSuc) {
+                return true;
+            }
+            return regSuc === ordSuc;
+        }
+
+        function estaRecibidaEnMatrizPorRuta(sucursalId, nota) {
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || rutasDB || [];
+            const targetNota = normalizarFolioTallerRuta(nota);
+            const targetSuc = normalizarFolioTallerRuta(sucursalId || 'SUC-001');
+            if (!targetNota) return false;
+
+            return rutasDB.some(r => {
+                if (!r || r.tipo !== 'Envío RX a Taller Matriz') return false;
+                if (String(r.estatus || '').trim() !== 'Recibido') return false;
+                return (r.items || []).some(it => {
+                    const f = normalizarFolioTallerRuta(it.codigo || it.folio || it.nota);
+                    if (f !== targetNota) return false;
+                    const s = normalizarFolioTallerRuta(it.sucursalId || r.origenId || 'SUC-001');
+                    return !s || s === targetSuc;
+                });
+            });
+        }
+
+        function sincronizarOrdenesConVentas() {
+            ventasRealizadasDB = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            ordenesTallerDB = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
+
+            let huboCambiosTaller = false;
+            let huboCambiosVentas = false;
+
+            ventasRealizadasDB.forEach(v => {
+                if (!v || v.cancelada) return;
+                const tieneMicaORx = Array.isArray(v.items) && v.items.some(item => item.tipo === 'MICA' || item.rx);
+                if (!tieneMicaORx) return;
+
+                const sucOrigenId = v.sucursalId || 'SUC-001';
+                const sucOrigenNombre = getNombreSucursal(sucOrigenId);
+                if (v.sucursalNombre !== sucOrigenNombre) {
+                    v.sucursalNombre = sucOrigenNombre;
+                    huboCambiosVentas = true;
+                }
+
+                const ordenKey = construirOrdenKey(sucOrigenId, v.nota || v.folio, v.id);
+                const ordenExistente = ordenesTallerDB.find(o =>
+                    (o.ordenKey && normalizarFolioTallerRuta(o.ordenKey) === normalizarFolioTallerRuta(ordenKey)) ||
+                    (normalizarFolioTallerRuta(o.nota || o.folio) === normalizarFolioTallerRuta(v.nota || v.folio) &&
+                     normalizarFolioTallerRuta(o.sucursalOrigenId || o.sucursalId || 'SUC-001') === normalizarFolioTallerRuta(sucOrigenId))
+                );
+
+                const recibidoPorRuta = estaRecibidaEnMatrizPorRuta(sucOrigenId, v.nota || v.folio);
+                const recibidoEfectivo = esSucursalMatriz(sucOrigenId) || Boolean(v.recibidoEnMatriz) || recibidoPorRuta;
+
+                if (!ordenExistente) {
+                    const estadoInicial = (v.tallerTerminado || v.estadoTaller === 'En Espera')
+                        ? 'En Espera'
+                        : (v.estadoTaller === 'Entregado' ? 'Entregado' : 'Pendiente');
+                    const aceptadoEnMatrizInicial = Boolean(v.aceptadoEnMatriz);
+
+                    ordenesTallerDB.push({
+                        id: v.id || `${sucOrigenId}-${v.nota || v.folio}`,
+                        ordenKey: ordenKey,
+                        nota: v.nota || v.folio,
+                        cliente: v.paciente || v.cliente || 'Cliente General',
+                        paciente: v.paciente || v.cliente || 'Cliente General',
+                        telefono: v.telefono || '',
+                        fecha: v.fecha || '',
+                        hora: v.hora || '',
+                        fechaEntrega: v.fechaEntrega || '',
+                        vendedor: v.vendedor || 'Admin',
+                        sucursalOrigenId: sucOrigenId,
+                        sucursalOrigenNombre: sucOrigenNombre,
+                        sucursalId: sucOrigenId,
+                        sucursalNombre: sucOrigenNombre,
+                        sucursalTallerId: 'SUC-001',
+                        recibidoEnMatriz: recibidoEfectivo,
+                        aceptadoEnMatriz: aceptadoEnMatrizInicial,
+                        estado: estadoInicial,
+                        estadoTaller: estadoInicial,
+                        saldoPendiente: v.saldoPendiente || 0,
+                        items: v.items.filter(i => i.tipo === 'MICA' || i.rx)
+                    });
+                    huboCambiosTaller = true;
+                } else {
+                    ordenExistente.ordenKey = ordenKey;
+                    ordenExistente.sucursalOrigenId = sucOrigenId;
+                    ordenExistente.sucursalOrigenNombre = sucOrigenNombre;
+                    ordenExistente.sucursalNombre = sucOrigenNombre;
+                    ordenExistente.saldoPendiente = v.saldoPendiente ?? ordenExistente.saldoPendiente ?? 0;
+
+                    if (recibidoEfectivo && !ordenExistente.recibidoEnMatriz) {
+                        ordenExistente.recibidoEnMatriz = true;
+                        huboCambiosTaller = true;
+                    }
+                    if (v.aceptadoEnMatriz && !ordenExistente.aceptadoEnMatriz) {
+                        ordenExistente.aceptadoEnMatriz = true;
+                        huboCambiosTaller = true;
+                    }
+
+                    const estadoOrden = ordenExistente.estadoTaller || ordenExistente.estado;
+                    if (estadoOrden === 'En Espera' && !v.tallerTerminado && v.estadoTaller !== 'Entregado') {
+                        v.estadoTaller = 'En Espera';
+                        v.tallerTerminado = true;
+                        huboCambiosVentas = true;
+                    } else if (estadoOrden === 'Entregado' && v.estadoTaller !== 'Entregado') {
+                        v.estadoTaller = 'Entregado';
+                        v.tallerTerminado = true;
+                        huboCambiosVentas = true;
+                    } else if ((v.tallerTerminado || v.estadoTaller === 'En Espera') && estadoOrden !== 'En Espera' && estadoOrden !== 'Entregado') {
+                        ordenExistente.estado = 'En Espera';
+                        ordenExistente.estadoTaller = 'En Espera';
+                        huboCambiosTaller = true;
+                    }
+                }
+            });
+
+            if (huboCambiosTaller) {
+                localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTallerDB));
+            }
+            if (huboCambiosVentas) {
+                localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
+            }
+        }
+
+        function obtenerOrdenesCombinadas() {
+            sincronizarOrdenesConVentas();
+            const mapa = new Map();
+
+            ventasRealizadasDB.forEach(v => {
+                if (!v || v.cancelada) return;
+                const tieneMicaORx = Array.isArray(v.items) && v.items.some(item => item.tipo === 'MICA' || item.rx);
+                if (!tieneMicaORx) return;
+
+                const sucId = v.sucursalId || 'SUC-001';
+                const notaVal = v.nota || v.folio;
+                const key = construirOrdenKey(sucId, notaVal, v.id);
+                const recibidoRuta = estaRecibidaEnMatrizPorRuta(sucId, notaVal);
+
+                mapa.set(key, {
+                    ordenKey: key,
+                    id: v.id || key,
+                    nota: notaVal,
+                    paciente: v.paciente || v.cliente || 'Cliente General',
+                    telefono: v.telefono || '',
+                    fecha: v.fecha || '',
+                    hora: v.hora || '',
+                    fechaEntrega: v.fechaEntrega || '',
+                    sucursalId: sucId,
+                    sucursalNombre: getNombreSucursal(sucId),
+                    recibidoEnMatriz: esSucursalMatriz(sucId) || Boolean(v.recibidoEnMatriz) || recibidoRuta,
+                    aceptadoEnMatriz: Boolean(v.aceptadoEnMatriz),
+                    estadoTaller: v.estadoTaller || (v.tallerTerminado ? 'En Espera' : 'Pendiente'),
+                    tallerTerminado: Boolean(v.tallerTerminado || v.estadoTaller === 'En Espera' || v.estadoTaller === 'Entregado'),
+                    saldoPendiente: Number(v.saldoPendiente) || 0,
+                    items: v.items.filter(i => i.tipo === 'MICA' || i.rx)
+                });
+            });
+
+            ordenesTallerDB.forEach(o => {
+                if (!o || (!o.nota && !o.folio && !o.id)) return;
+                const sucId = o.sucursalOrigenId || o.sucursalId || 'SUC-001';
+                const notaVal = o.nota || o.folio || '';
+                const key = o.ordenKey || construirOrdenKey(sucId, notaVal, o.id);
+                const prev = mapa.get(key);
+                const estadoO = o.estadoTaller || o.estado || (prev && prev.estadoTaller) || 'Pendiente';
+                const terminadaO = estadoO === 'En Espera' || estadoO === 'Entregado' || Boolean(prev && prev.tallerTerminado);
+                const recibidoRuta = estaRecibidaEnMatrizPorRuta(sucId, notaVal);
+                const recibidoMatriz = esSucursalMatriz(sucId)
+                    ? true
+                    : Boolean(o.recibidoEnMatriz || o.aceptadoEnMatriz || o.recibidoTaller || recibidoRuta || estadoO === 'En Taller' || terminadaO || (prev && prev.recibidoEnMatriz));
+                const aceptadoMatriz = Boolean(o.aceptadoEnMatriz || o.aceptadoTaller || terminadaO || (prev && prev.aceptadoEnMatriz));
+
+                mapa.set(key, {
+                    ordenKey: key,
+                    id: o.id || (prev && prev.id) || key,
+                    nota: notaVal || (prev && prev.nota) || '',
+                    paciente: o.paciente || o.cliente || (prev && prev.paciente) || 'Cliente General',
+                    telefono: o.telefono || (prev && prev.telefono) || '',
+                    fecha: o.fecha || (prev && prev.fecha) || '',
+                    hora: o.hora || (prev && prev.hora) || '',
+                    fechaEntrega: o.fechaEntrega || (prev && prev.fechaEntrega) || '',
+                    sucursalId: sucId,
+                    sucursalNombre: getNombreSucursal(sucId),
+                    recibidoEnMatriz: recibidoMatriz,
+                    aceptadoEnMatriz: aceptadoMatriz,
+                    estadoTaller: estadoO,
+                    tallerTerminado: terminadaO,
+                    saldoPendiente: prev ? prev.saldoPendiente : (Number(o.saldoPendiente) || 0),
+                    items: Array.isArray(o.items) && o.items.length > 0 ? o.items : (prev ? prev.items : [])
+                });
+            });
+
+            return Array.from(mapa.values());
+        }
+
+        function obtenerRutaActivaDeOrden(orden) {
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || rutasDB || [];
+            if (!orden || !Array.isArray(rutasDB)) return null;
+
+            const targetNota = normalizarFolioTallerRuta(orden.nota);
+            const targetId = normalizarFolioTallerRuta(orden.id);
+            const targetSuc = normalizarFolioTallerRuta(orden.sucursalId || 'SUC-001');
+            if (!targetNota && !targetId) return null;
+
+            const coincideConItem = (item) => {
+                if (!item) return false;
+                if (typeof item === 'string') {
+                    const val = normalizarFolioTallerRuta(item);
+                    return (targetNota && val === targetNota) || (targetId && val === targetId);
+                }
+                const itemNota = normalizarFolioTallerRuta(item.nota);
+                const itemId = normalizarFolioTallerRuta(item.ordenId || item.id || item.folio || item.codigo);
+                const matchFolio = (targetNota && itemNota === targetNota) ||
+                                   (targetNota && itemId === targetNota) ||
+                                   (targetId && itemId === targetId);
+                if (!matchFolio) return false;
+
+                const itemSuc = normalizarFolioTallerRuta(item.sucursalId || item.sucursalOrigenId || item.origenId || '');
+                return !itemSuc || itemSuc === targetSuc;
+            };
+
+            return rutasDB.find(r => {
+                if (!r) return false;
+                const estatusRuta = String(r.estatus || r.estado || '').trim().toLowerCase();
+                const estaActiva = estatusRuta === 'en ruta' || estatusRuta === 'en_ruta' || estatusRuta === 'activa' || estatusRuta === 'en traslado';
+                if (!estaActiva) return false;
+
+                const rutaSuc = normalizarFolioTallerRuta(r.sucursalId || r.sucursalOrigenId || r.origenId || '');
+                const matchDirecto = (targetNota && normalizarFolioTallerRuta(r.nota) === targetNota) ||
+                                     (targetId && normalizarFolioTallerRuta(r.ordenId) === targetId);
+                if (matchDirecto && (!rutaSuc || rutaSuc === targetSuc)) return true;
+
+                if (Array.isArray(r.folios) && r.folios.some(f => coincideConItem(f)) && (!rutaSuc || rutaSuc === targetSuc)) return true;
+                if (Array.isArray(r.ordenes) && r.ordenes.some(item => coincideConItem(item))) return true;
+                if (Array.isArray(r.items) && r.items.some(item => coincideConItem(item))) return true;
+                return false;
+            }) || null;
+        }
+
+        function estaEnRutaActiva(orden) {
+            return Boolean(obtenerRutaActivaDeOrden(orden));
+        }
+
+        function obtenerEtapaOrdenPendiente(orden) {
+            if (!orden) {
+                return { codigo: 'PENDIENTE', etiqueta: 'Pendiente', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200', puedeAceptar: false, puedeTerminar: false, motivo: '' };
+            }
+            if (estaEnRutaActiva(orden)) {
+                return {
+                    codigo: 'EN_RUTA',
+                    etiqueta: 'En Ruta',
+                    badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
+                    puedeAceptar: false,
+                    puedeTerminar: false,
+                    motivo: `La orden ${orden.nota} está En Ruta. Debe llegar y confirmarse en Matriz antes de aceptarla o marcarla como terminada.`
+                };
+            }
+            if (!esSucursalMatriz(orden.sucursalId) && !orden.recibidoEnMatriz) {
+                return {
+                    codigo: 'ESPERA_ENVIO_MATRIZ',
+                    etiqueta: 'En espera de envío a Matriz',
+                    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+                    puedeAceptar: false,
+                    puedeTerminar: false,
+                    motivo: `La orden de ${orden.sucursalNombre} está en espera de envío y recepción en Matriz.`
+                };
+            }
+            if (!orden.aceptadoEnMatriz) {
+                return {
+                    codigo: 'EN_MATRIZ_POR_ACEPTAR',
+                    etiqueta: 'En Matriz (Por aceptar)',
+                    badgeClass: 'bg-purple-100 text-purple-800 border-purple-200',
+                    puedeAceptar: true,
+                    puedeTerminar: false,
+                    motivo: `La orden está en Matriz. Acepta la orden en taller para poder trabajarla y marcarla como terminada.`
+                };
+            }
+            return {
+                codigo: 'ACEPTADA_MATRIZ',
+                etiqueta: 'Aceptada en Matriz',
+                badgeClass: 'bg-emerald-100 text-betesda-green border-emerald-200',
+                puedeAceptar: false,
+                puedeTerminar: true,
+                motivo: ''
+            };
+        }
+
+        function puedeMarcarTerminadoOrden(orden) {
+            if (!orden) return { permitido: false, motivo: 'Selecciona una orden válida.' };
+            if (orden.estadoTaller === 'Entregado' || orden.estadoTaller === 'En Espera' || orden.tallerTerminado) {
+                return { permitido: false, motivo: 'Esta orden ya se encuentra terminada.' };
+            }
+            const etapa = obtenerEtapaOrdenPendiente(orden);
+            return { permitido: etapa.puedeTerminar, motivo: etapa.motivo };
+        }
+
+        function startSidebarTimer() {
+            clearTimeout(sidebarTimer);
+            sidebarTimer = setTimeout(() => { collapseSidebar(); }, 3000);
+        }
+
+        function expandSidebar() {
+            clearTimeout(sidebarTimer);
+            const sidebar = document.getElementById('sidebar');
+            if (!sidebar) return;
+            sidebar.classList.remove('md:w-16');
+            sidebar.classList.add('md:w-64');
+            sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('hidden', 'opacity-0'); el.classList.add('inline-block', 'opacity-100'); });
+        }
+
+        function collapseSidebar() {
+            clearTimeout(sidebarTimer);
+            const sidebar = document.getElementById('sidebar');
+            if (!sidebar) return;
+            sidebar.classList.remove('md:w-64');
+            sidebar.classList.add('md:w-16');
+            sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('inline-block', 'opacity-100'); el.classList.add('hidden', 'opacity-0'); });
+        }
+
+        function checkSession() {
+            const savedSession = sessionStorage.getItem('opti_betesda_session');
+            if (savedSession) {
+                currentUser = JSON.parse(savedSession);
+                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
+                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
+                    usersDB = freshUsers;
+                    const synced = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
+                    if (synced) {
+                        currentUser = { ...currentUser, ...synced };
+                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
+                    }
+                }
+
+                if (!tieneAccesoGlobalSucursales(currentUser) && currentUser.sucursalId) {
+                    sucursalActivaId = currentUser.sucursalId;
+                    localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                    sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                }
+
+                const currentPage = window.location.pathname.split('/').pop() || 'taller.html';
+                const permitidos = obtenerModulosPermitidosUsuario(currentUser);
+
+                if (!esAdminPrincipalSistema(currentUser) && !permitidos.includes(currentPage) && currentPage !== 'taller_2.html') {
+                    if (permitidos.length > 0) {
+                        window.location.href = permitidos[0];
+                    } else {
+                        logout();
+                        showToast("Tu usuario no tiene módulos asignados.", "error");
+                    }
+                    return;
+                }
+
+                document.getElementById('loginScreen').classList.add('hidden');
+                document.getElementById('appContainer').classList.remove('hidden');
+                if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
+                if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
+
+                actualizarBadgeSucursal();
+                aplicarPermisosMenu();
+                startSidebarTimer();
+            } else {
+                currentUser = null;
+                document.getElementById('loginScreen').classList.remove('hidden');
+                document.getElementById('appContainer').classList.add('hidden');
+            }
+        }
+
+        // Respeta estrictamente los módulos permitidos aunque tenga acceso global de sucursales
+        function aplicarPermisosMenu() {
+            const sidebarLinks = document.querySelectorAll('#sidebar a[data-module]');
+            const permitidos = obtenerModulosPermitidosUsuario(currentUser);
+            const esAdminMain = esAdminPrincipalSistema(currentUser);
+            sidebarLinks.forEach(link => {
+                const moduleName = link.getAttribute('data-module');
+                if (esAdminMain || permitidos.includes(moduleName)) {
+                    link.style.display = ''; 
+                } else {
+                    link.style.display = 'none'; 
+                }
+            });
+        }
+
+        function handleLogin() {
+            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
+            if (Array.isArray(freshUsers) && freshUsers.length > 0) usersDB = freshUsers;
+            const u = document.getElementById('loginUser').value.trim();
+            const p = document.getElementById('loginPass').value.trim();
+            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
+            
+            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
+                found = { ...defaultAdmin };
+            }
+
+            if (found) {
+                currentUser = { ...found };
+                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
+                if (!tieneAccesoGlobalSucursales(currentUser) && currentUser.sucursalId) {
+                    sucursalActivaId = currentUser.sucursalId;
+                    localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                    sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
+                }
+                checkSession();
+                renderizarListaTaller();
+                renderizarListaTerminadas();
+                showToast("Bienvenido", "success");
+            } else { showToast("Usuario o contraseña incorrectos", "error"); }
+        }
+
+        function logout() {
+            sessionStorage.removeItem('opti_betesda_session');
+            currentUser = null;
+            ordenSeleccionadaKey = null;
+            checkSession();
+        }
+
+        function filtrarPorPermisoSucursal(orden) {
+            if (esMatrizActiva() || tieneAccesoGlobalSucursales(currentUser)) return true;
+            const sucOrden = orden.sucursalId || 'SUC-001';
+            return sucOrden === sucursalActivaId;
+        }
+
+        function actualizarBotonesAccionVistaPrevia(orden) {
+            const btnImprimir = document.getElementById('btnImprimirOrdenSeleccionada');
+            const btnTerminado = document.getElementById('btnMarcarTerminadoActual');
+            const btnAceptarMatriz = document.getElementById('btnAceptarEnMatriz');
+            const btnEntregadoSuc = document.getElementById('btnConfirmarEntregaSucursal');
+
+            if (!orden) {
+                btnImprimir.disabled = true;
+                btnTerminado.disabled = true;
+                btnAceptarMatriz.classList.add('hidden');
+                btnEntregadoSuc.classList.add('hidden');
+                return;
+            }
+
+            btnImprimir.disabled = false;
+            const esTerminada = orden.estadoTaller === 'En Espera' || orden.estadoTaller === 'Entregado' || orden.tallerTerminado;
+
+            if (!esTerminada) {
+                const etapa = obtenerEtapaOrdenPendiente(orden);
+                btnTerminado.disabled = !etapa.puedeTerminar;
+                btnEntregadoSuc.classList.add('hidden');
+
+                if (etapa.puedeAceptar && (esMatrizActiva() || tieneAccesoGlobalSucursales(currentUser))) {
+                    btnAceptarMatriz.classList.remove('hidden');
+                } else {
+                    btnAceptarMatriz.classList.add('hidden');
+                }
+            } else {
+                btnTerminado.disabled = true;
+                btnAceptarMatriz.classList.add('hidden');
+                const enRuta = estaEnRutaActiva(orden);
+                if (orden.estadoTaller !== 'Entregado' && !enRuta && (tieneAccesoGlobalSucursales(currentUser) || orden.sucursalId === sucursalActivaId)) {
+                    btnEntregadoSuc.classList.remove('hidden');
+                } else {
+                    btnEntregadoSuc.classList.add('hidden');
+                }
+            }
+        }
+
+        function aceptarOrdenEnMatrizActual() {
+            if (!ordenSeleccionadaKey) return;
+            const ordenActual = obtenerOrdenPorKey(ordenSeleccionadaKey);
+            if (!ordenActual) return;
+
+            const etapa = obtenerEtapaOrdenPendiente(ordenActual);
+            if (!etapa.puedeAceptar) {
+                showToast(etapa.motivo || 'La orden aún no puede aceptarse en Matriz.', 'error');
+                return;
+            }
+
+            ventasRealizadasDB = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            const venta = ventasRealizadasDB.find(v => !v.cancelada && coincideOrdenConRegistro(v, ordenActual));
+            if (venta) {
+                venta.aceptadoEnMatriz = true;
+                venta.recibidoEnMatriz = true;
+                venta.estadoTaller = 'En Taller';
+                localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
+            }
+
+            ordenesTallerDB = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
+            const ordenTaller = ordenesTallerDB.find(o => coincideOrdenConRegistro(o, ordenActual));
+            if (ordenTaller) {
+                ordenTaller.aceptadoEnMatriz = true;
+                ordenTaller.recibidoEnMatriz = true;
+                ordenTaller.estado = 'En Taller';
+                ordenTaller.estadoTaller = 'En Taller';
+                ordenTaller.fechaAceptadoMatriz = new Date().toLocaleDateString('es-MX');
+                localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTallerDB));
+            }
+
+            registrarEventoBitacoraEnVenta(ordenActual, '4. Aceptado en Taller Matriz', 5, `Origen: ${ordenActual.sucursalNombre}`);
+            registrarAuditoria('Orden Aceptada en Matriz', `Nota ${ordenActual.nota} (${ordenActual.sucursalNombre}) aceptada en taller de Matriz.`);
+            showToast(`Orden ${ordenActual.nota} aceptada en Matriz. Ya puedes marcarla como Terminada.`, 'success');
+
+            renderizarListaTaller();
+            renderizarListaTerminadas();
+            const actualizada = obtenerOrdenPorKey(ordenActual.ordenKey);
+            if (actualizada) {
+                actualizarBotonesAccionVistaPrevia(actualizada);
+                mostrarDetalleEnVistaPrevia(actualizada);
+            }
+        }
+
+        function confirmarEntregaEnSucursalActual() {
+            if (!ordenSeleccionadaKey) return;
+            const ordenActual = obtenerOrdenPorKey(ordenSeleccionadaKey);
+            if (!ordenActual) return;
+
+            if (estaEnRutaActiva(ordenActual)) {
+                showToast('La orden está En Ruta; confirma su recepción de ruta antes de marcarla como entregada.', 'error');
+                return;
+            }
+
+            ventasRealizadasDB = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            const venta = ventasRealizadasDB.find(v => !v.cancelada && coincideOrdenConRegistro(v, ordenActual));
+            if (venta) {
+                venta.estadoTaller = 'Entregado';
+                venta.tallerTerminado = true;
+                localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
+            }
+
+            ordenesTallerDB = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
+            const ordenTaller = ordenesTallerDB.find(o => coincideOrdenConRegistro(o, ordenActual));
+            if (ordenTaller) {
+                ordenTaller.estado = 'Entregado';
+                ordenTaller.estadoTaller = 'Entregado';
+                ordenTaller.fechaEntregaSucursal = new Date().toLocaleDateString('es-MX');
+                localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTallerDB));
+            }
+
+            registrarAuditoria('Orden Entregada en Sucursal', `Nota ${ordenActual.nota} (${ordenActual.sucursalNombre}) marcada como Entregada.`);
+            showToast(`Orden ${ordenActual.nota} marcada como Entregada.`, 'success');
+
+            renderizarListaTaller();
+            renderizarListaTerminadas();
+            const actualizada = obtenerOrdenPorKey(ordenActual.ordenKey);
+            if (actualizada) {
+                actualizarBotonesAccionVistaPrevia(actualizada);
+                mostrarDetalleEnVistaPrevia(actualizada);
+            }
+        }
+
+        function renderizarListaTaller() {
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || rutasDB;
+            const todas = obtenerOrdenesCombinadas();
+
+            const contenedor = document.getElementById('listaOrdenesTaller');
+            const lblCount = document.getElementById('lblCountTaller');
+            const query = (document.getElementById('busquedaTallerInput')?.value || '').toLowerCase().trim();
+
+            let ordenesTaller = todas.filter(v =>
+                v.estadoTaller !== 'Entregado' &&
+                v.estadoTaller !== 'En Espera' &&
+                !v.tallerTerminado &&
+                filtrarPorPermisoSucursal(v)
+            );
+
+            if (query) {
+                ordenesTaller = ordenesTaller.filter(v => {
+                    const sucNombre = (v.sucursalNombre || getNombreSucursal(v.sucursalId)).toLowerCase();
+                    const armazonStr = obtenerArmazonDeOrden(v).toLowerCase();
+                    return String(v.nota || '').toLowerCase().includes(query) ||
+                        String(v.paciente || '').toLowerCase().includes(query) ||
+                        sucNombre.includes(query) ||
+                        armazonStr.includes(query) ||
+                        (v.telefono && String(v.telefono).toLowerCase().includes(query));
+                });
+            }
+
+            lblCount.textContent = ordenesTaller.length;
+
+            if (ordenesTaller.length === 0) {
+                contenedor.innerHTML = `<div class="p-6 text-center text-slate-400 text-xs">No hay órdenes de taller pendientes.</div>`;
+                return;
+            }
+
+            contenedor.innerHTML = '';
+
+            ordenesTaller.forEach(v => {
+                const esSeleccionada = ordenSeleccionadaKey === v.ordenKey;
+                const activeClass = esSeleccionada ? 'bg-betesda-softgreen border-2 border-betesda-green shadow-sm' : 'bg-slate-50 border border-betesda-lightgreen hover:bg-betesda-softgreen/50';
+                const etapa = obtenerEtapaOrdenPendiente(v);
+                const sucNombre = v.sucursalNombre || getNombreSucursal(v.sucursalId);
+                const armazonTexto = obtenerArmazonDeOrden(v);
+
+                const badgeEstado = (v.saldoPendiente > 0)
+                    ? `<span class="text-[9px] bg-amber-100 text-amber-800 font-extrabold px-1.5 py-0.5 rounded border border-amber-200">Pend: $${Number(v.saldoPendiente).toFixed(2)}</span>`
+                    : `<span class="text-[9px] bg-emerald-100 text-betesda-green font-extrabold px-1.5 py-0.5 rounded border border-emerald-200">Pagado</span>`;
+
+                const iconoEtapa = etapa.codigo === 'EN_RUTA'
+                    ? '<i class="fa-solid fa-truck-fast"></i> '
+                    : (etapa.codigo === 'ACEPTADA_MATRIZ' ? '<i class="fa-solid fa-circle-check"></i> ' : '');
+
+                const badgeEtapa = `<span class="text-[9px] ${etapa.badgeClass} font-extrabold px-1.5 py-0.5 rounded border">${iconoEtapa}${escapeHTML(etapa.etiqueta)}</span>`;
+
+                contenedor.innerHTML += `
+                    <div data-orden-key-taller="${escapeHTML(v.ordenKey)}" class="item-orden-taller ${activeClass} p-3 rounded-xl cursor-pointer transition space-y-1.5">
+                        <div class="flex justify-between items-center font-mono">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-extrabold text-betesda-darkgreen text-xs">${escapeHTML(v.nota)}</span>
+                                <span class="text-[9px] bg-white text-slate-600 font-bold px-1.5 py-0.5 rounded border border-slate-200">${escapeHTML(sucNombre)}</span>
+                            </div>
+                            <span class="text-[10px] text-slate-400 font-semibold">${escapeHTML(v.fecha || '')}</span>
+                        </div>
+                        <div class="flex justify-between items-center text-xs font-bold text-slate-700 gap-1">
+                            <span class="truncate">${escapeHTML(v.paciente)}</span>
+                            <div class="flex items-center gap-1 shrink-0">${badgeEtapa}${badgeEstado}</div>
+                        </div>
+                        <div class="text-[10px] text-betesda-darkgreen font-semibold truncate">
+                            <i class="fa-solid fa-glasses text-betesda-green mr-1"></i>
+                            <span>Armazón: <strong>${escapeHTML(armazonTexto)}</strong></span>
+                        </div>
+                        <div class="text-[10px] text-slate-500 flex justify-between">
+                            <span>Entrega: <strong class="text-betesda-green">${escapeHTML(v.fechaEntrega || 'N/A')}</strong></span>
+                            <span>Tel: ${escapeHTML(v.telefono || 'S/N')}</span>
+                        </div>
+                    </div>
+                `;
+            });
+
+            contenedor.querySelectorAll('.item-orden-taller').forEach(el => {
+                el.addEventListener('click', () => seleccionarOrdenTaller(el.getAttribute('data-orden-key-taller')));
+            });
+        }
+
+        function renderizarListaTerminadas() {
+            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || rutasDB;
+            const todas = obtenerOrdenesCombinadas();
+
+            const contenedor = document.getElementById('listaOrdenesTerminadas');
+            const lblCount = document.getElementById('lblCountTerminadas');
+            const query = (document.getElementById('busquedaTerminadasInput')?.value || '').toLowerCase().trim();
+
+            let ordenesTerminadas = todas.filter(v =>
+                (v.estadoTaller === 'En Espera' || v.estadoTaller === 'Entregado' || v.tallerTerminado === true) &&
+                filtrarPorPermisoSucursal(v)
+            );
+
+            if (query) {
+                ordenesTerminadas = ordenesTerminadas.filter(v => {
+                    const sucNombre = (v.sucursalNombre || getNombreSucursal(v.sucursalId)).toLowerCase();
+                    return String(v.nota || '').toLowerCase().includes(query) ||
+                        String(v.paciente || '').toLowerCase().includes(query) ||
+                        sucNombre.includes(query) ||
+                        (v.telefono && String(v.telefono).toLowerCase().includes(query));
+                });
+            }
+
+            if (lblCount) lblCount.textContent = ordenesTerminadas.length;
+            if (!contenedor) return;
+
+            if (ordenesTerminadas.length === 0) {
+                contenedor.innerHTML = `<div class="p-3 text-center text-slate-400 text-xs">No hay órdenes terminadas registradas.</div>`;
+                return;
+            }
+
+            contenedor.innerHTML = '';
+
+            ordenesTerminadas.forEach(v => {
+                const esSeleccionada = ordenSeleccionadaKey === v.ordenKey;
+                const activeClass = esSeleccionada ? 'bg-betesda-softgreen border-2 border-betesda-green shadow-sm' : 'bg-slate-50 border border-betesda-lightgreen hover:bg-betesda-softgreen/50';
+                const enRuta = estaEnRutaActiva(v);
+                const sucNombre = v.sucursalNombre || getNombreSucursal(v.sucursalId);
+
+                const estadoBadge = enRuta
+                    ? `<span class="text-[9px] bg-sky-100 text-sky-800 font-extrabold px-1.5 py-0.5 rounded border border-sky-200"><i class="fa-solid fa-truck-fast"></i> En Ruta</span>`
+                    : (v.estadoTaller === 'Entregado' 
+                        ? `<span class="text-[9px] bg-emerald-100 text-betesda-green font-extrabold px-1.5 py-0.5 rounded border border-emerald-200">Entregado</span>`
+                        : `<span class="text-[9px] bg-blue-100 text-blue-800 font-extrabold px-1.5 py-0.5 rounded border border-blue-200">En espera de envío</span>`);
+
+                contenedor.innerHTML += `
+                    <div data-orden-key-terminada="${escapeHTML(v.ordenKey)}" class="item-orden-terminada ${activeClass} p-2.5 rounded-xl cursor-pointer transition space-y-1">
+                        <div class="flex justify-between items-center font-mono">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-extrabold text-betesda-darkgreen text-xs">${escapeHTML(v.nota)}</span>
+                                <span class="text-[9px] bg-white text-slate-600 font-bold px-1.5 py-0.5 rounded border border-slate-200">${escapeHTML(sucNombre)}</span>
+                            </div>
+                            ${estadoBadge}
+                        </div>
+                        <div class="flex justify-between items-center text-xs font-bold text-slate-700">
+                            <span>${escapeHTML(v.paciente)}</span>
+                            <span class="text-[10px] text-slate-400">${escapeHTML(v.fecha || '')}</span>
+                        </div>
+                    </div>
+                `;
+            });
+
+            contenedor.querySelectorAll('.item-orden-terminada').forEach(el => {
+                el.addEventListener('click', () => seleccionarOrdenTerminada(el.getAttribute('data-orden-key-terminada')));
+            });
+        }
+
+        function obtenerOrdenPorKey(keyId) {
+            if (!keyId) return null;
+            const todas = obtenerOrdenesCombinadas();
+            return todas.find(v => v.ordenKey === keyId) ||
+                   todas.find(v => normalizarFolioTallerRuta(v.ordenKey) === normalizarFolioTallerRuta(keyId)) ||
+                   todas.find(v => normalizarFolioTallerRuta(v.nota) === normalizarFolioTallerRuta(keyId)) ||
+                   null;
+        }
+
+        function seleccionarOrdenTaller(keyId) {
+            const orden = obtenerOrdenPorKey(keyId);
+            if (!orden) return;
+
+            ordenSeleccionadaKey = orden.ordenKey;
+            renderizarListaTaller();
+            renderizarListaTerminadas();
+            actualizarBotonesAccionVistaPrevia(orden);
+            mostrarDetalleEnVistaPrevia(orden);
+        }
+
+        function seleccionarOrdenTerminada(keyId) {
+            const orden = obtenerOrdenPorKey(keyId);
+            if (!orden) return;
+
+            ordenSeleccionadaKey = orden.ordenKey;
+            renderizarListaTaller();
+            renderizarListaTerminadas();
+            actualizarBotonesAccionVistaPrevia(orden);
+            mostrarDetalleEnVistaPrevia(orden);
+        }
+
+        function mostrarDetalleEnVistaPrevia(venta) {
+            const micasItems = (venta.items || []).filter(item => item.tipo === 'MICA' || item.rx);
+            const sucNombre = venta.sucursalNombre || getNombreSucursal(venta.sucursalId);
+            const armazonTexto = obtenerArmazonDeOrden(venta);
+            const esTerminada = venta.estadoTaller === 'En Espera' || venta.estadoTaller === 'Entregado' || venta.tallerTerminado;
+            const etapaPendiente = obtenerEtapaOrdenPendiente(venta);
+            const enRuta = estaEnRutaActiva(venta);
+
+            let alertaHtml = '';
+            if (!esTerminada && etapaPendiente.motivo) {
+                const estiloAlerta = etapaPendiente.codigo === 'EN_RUTA'
+                    ? 'bg-sky-50 border-sky-300 text-sky-900'
+                    : (etapaPendiente.codigo === 'EN_MATRIZ_POR_ACEPTAR'
+                        ? 'bg-purple-50 border-purple-300 text-purple-900'
+                        : 'bg-amber-50 border-amber-300 text-amber-900');
+                const iconoAlerta = etapaPendiente.codigo === 'EN_RUTA'
+                    ? 'fa-truck-fast text-sky-600'
+                    : (etapaPendiente.codigo === 'EN_MATRIZ_POR_ACEPTAR'
+                        ? 'fa-inbox text-purple-600'
+                        : 'fa-route text-amber-600');
+                alertaHtml = `
+                    <div class="${estiloAlerta} border rounded-xl px-3 py-1.5 text-[11px] font-bold flex items-center gap-2">
+                        <i class="fa-solid ${iconoAlerta}"></i>
+                        <span>${escapeHTML(etapaPendiente.motivo)}</span>
+                    </div>
+                `;
+            }
+
+            let detalleMicasHtml = '';
+            micasItems.forEach((item) => {
+                const od = item.rx?.od || {};
+                const oi = item.rx?.oi || {};
+                const rxInfo = item.rx ? `
+                    <div class="mt-2 bg-white border border-slate-300 p-2.5 rounded-xl text-xs font-mono text-slate-700 shadow-inner">
+                        <div class="font-bold text-betesda-green border-b border-slate-200 pb-1 mb-1.5 uppercase text-[11px]">GRADUACIÓN (RX) - ${escapeHTML(item.rx.tipoArmazon || 'Armazón')}</div>
+                        <div class="overflow-x-auto w-full">
+                            <table class="w-full text-center border-collapse text-xs min-w-[280px]">
+                                <thead>
+                                    <tr class="bg-black text-white font-bold text-[10px]">
+                                        <th class="border border-black p-1">RX</th>
+                                        <th class="border border-black p-1">ESF</th>
+                                        <th class="border border-black p-1">CIL</th>
+                                        <th class="border border-black p-1">EJE</th>
+                                        <th class="border border-black p-1">A.D.D.</th>
+                                        <th class="border border-black p-1">A.O.</th>
+                                        <th class="border border-black p-1">D.I.</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="border border-black p-1 font-bold bg-slate-100">OD</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.esf || '0.00')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.cil || '0.00')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.eje || '-')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.add || '-')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.ao || '-')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.di || '-')}</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="border border-black p-1 font-bold bg-slate-100">OI</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.esf || '0.00')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.cil || '0.00')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.eje || '-')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.add || '-')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.ao || '-')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.di || '-')}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                ` : `<div class="italic text-slate-400 text-xs mt-1">Sin graduación específica registrada.</div>`;
+
+                detalleMicasHtml += `
+                    <div class="p-2.5 bg-white border border-betesda-lightgreen rounded-xl space-y-1 shadow-sm">
+                        <div class="font-bold text-betesda-darkgreen text-xs flex justify-between">
+                            <span><i class="fa-solid fa-glasses text-betesda-green"></i> ${escapeHTML(item.nombre)}</span>
+                            <span class="font-mono text-betesda-green">Cant: ${escapeHTML(item.cantidad)}</span>
+                        </div>
+                        ${rxInfo}
+                    </div>
+                `;
+            });
+
+            const estatusTexto = esTerminada
+                ? (enRuta ? 'En Ruta' : (venta.estadoTaller === 'Entregado' ? 'Entregado' : 'En espera de envío'))
+                : etapaPendiente.etiqueta;
+
+            const htmlDetalle = `
+                <div class="w-full max-w-lg mx-auto bg-white border border-betesda-lightgreen rounded-2xl p-4 shadow-sm space-y-2.5 text-xs">
+                    <div class="text-center border-b-2 border-betesda-green pb-2">
+                        <h2 class="text-xs font-extrabold uppercase text-betesda-green">ÓPTICA BETESDA</h2>
+                        <h3 class="text-[11px] font-extrabold uppercase bg-betesda-green text-white py-0.5 rounded mt-1">ORDEN DE LABORATORIO</h3>
+                        <p class="font-mono font-black text-xs text-betesda-darkgreen mt-1">${escapeHTML(venta.nota)} • <span class="text-betesda-green">${escapeHTML(sucNombre)}</span></p>
+                    </div>
+
+                    ${alertaHtml}
+
+                    <div class="grid grid-cols-2 gap-2 bg-betesda-softgreen p-2.5 rounded-xl border border-betesda-lightgreen text-[11px]">
+                        <div><strong>Fecha Venta:</strong> ${escapeHTML(venta.fecha || '')} ${escapeHTML(venta.hora || '')}</div>
+                        <div><strong>Fecha Entrega:</strong> <span class="font-extrabold text-betesda-green underline">${escapeHTML(venta.fechaEntrega || 'Por definir')}</span></div>
+                        <div><strong>Paciente:</strong> <span class="font-bold uppercase">${escapeHTML(venta.paciente)}</span></div>
+                        <div><strong>Teléfono:</strong> ${escapeHTML(venta.telefono || 'N/A')}</div>
+                        <div><strong>Sucursal Origen:</strong> ${escapeHTML(sucNombre)}</div>
+                        <div><strong>Estatus:</strong> <span class="uppercase font-bold text-betesda-green">${escapeHTML(estatusTexto)}</span></div>
+                        <div class="col-span-2"><strong>Armazón:</strong> <span class="font-extrabold text-betesda-darkgreen">${escapeHTML(armazonTexto)}</span></div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <div class="font-bold uppercase text-[10px] text-slate-600">Especificaciones y Micas:</div>
+                        <div class="space-y-2 max-h-40 overflow-y-auto">${detalleMicasHtml}</div>
+                    </div>
+                </div>
+            `;
+
+            const contenedor = document.getElementById('contenedorDetalleTaller');
+            contenedor.innerHTML = htmlDetalle;
+            contenedor.classList.remove('flex', 'items-center', 'justify-center');
+        }
+
+        function marcarTerminadoActual() {
+            if (!ordenSeleccionadaKey) return;
+            const ordenActual = obtenerOrdenPorKey(ordenSeleccionadaKey);
+            if (!ordenActual) return;
+
+            const validacion = puedeMarcarTerminadoOrden(ordenActual);
+            if (!validacion.permitido) {
+                showToast(validacion.motivo, "error");
+                return;
+            }
+
+            document.getElementById('lblTextoConfirmacionTerminado').innerHTML = `Para confirmar que la orden <strong class="text-betesda-green font-mono">${escapeHTML(ordenActual.nota)}</strong> (<span class="font-bold">${escapeHTML(ordenActual.sucursalNombre)}</span>) está terminada, por favor escribe el número de nota/factura:`;
+            document.getElementById('inputConfirmarNota').value = '';
+            document.getElementById('modalConfirmarTerminado').classList.remove('hidden');
+            setTimeout(() => document.getElementById('inputConfirmarNota')?.focus(), 50);
+        }
+
+        function cerrarModalTerminado() {
+            document.getElementById('modalConfirmarTerminado').classList.add('hidden');
+        }
+
+        function ejecutarMarcarTerminado() {
+            if (!ordenSeleccionadaKey) return;
+            const ordenActual = obtenerOrdenPorKey(ordenSeleccionadaKey);
+            if (!ordenActual) return;
+
+            const validacion = puedeMarcarTerminadoOrden(ordenActual);
+            if (!validacion.permitido) {
+                cerrarModalTerminado();
+                showToast(validacion.motivo, "error");
+                return;
+            }
+
+            const notaIngresada = document.getElementById('inputConfirmarNota').value.trim();
+
+            if (notaIngresada.toUpperCase() !== String(ordenActual.nota).toUpperCase()) {
+                showToast("El número de nota ingresado no coincide.", "error");
+                return;
+            }
+
+            const notaFinalizada = ordenActual.nota;
+            const pacienteFinalizado = ordenActual.paciente;
+            const sucursalFinalizada = ordenActual.sucursalNombre;
+
+            ventasRealizadasDB = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            const venta = ventasRealizadasDB.find(v => !v.cancelada && coincideOrdenConRegistro(v, ordenActual));
+            if (venta) {
+                venta.estadoTaller = 'En Espera';
+                venta.tallerTerminado = true;
+                localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
+            }
+
+            ordenesTallerDB = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
+            const ordenTaller = ordenesTallerDB.find(o => coincideOrdenConRegistro(o, ordenActual));
+            if (ordenTaller) {
+                ordenTaller.ordenKey = ordenActual.ordenKey;
+                ordenTaller.estado = 'En Espera';
+                ordenTaller.estadoTaller = 'En Espera';
+                ordenTaller.fechaTerminado = new Date().toLocaleDateString('es-MX');
+                localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTallerDB));
+            }
+
+            registrarEventoBitacoraEnVenta(ordenActual, '5. Trabajo Terminado en Taller', 6, `Paciente: ${pacienteFinalizado}`);
+            registrarAuditoria('Orden Terminada en Taller', `Nota ${notaFinalizada} (${sucursalFinalizada} - ${pacienteFinalizado}) marcada como terminada y enviada a En espera de envío.`);
+
+            cerrarModalTerminado();
+            showToast(`Orden ${notaFinalizada} (${sucursalFinalizada}) terminada • En espera de envío`, "success");
+            
+            ordenSeleccionadaKey = null;
+            actualizarBotonesAccionVistaPrevia(null);
+            document.getElementById('contenedorDetalleTaller').innerHTML = `
+                <i class="fa-solid fa-glasses text-3xl mb-1 text-slate-300"></i>
+                <span>Selecciona una orden de la lista izquierda o inferior para visualizar su información.</span>
+            `;
+            document.getElementById('contenedorDetalleTaller').classList.add('flex', 'items-center', 'justify-center');
+            renderizarListaTaller();
+            renderizarListaTerminadas();
+        }
+
+        function imprimirOrdenActual() {
+            if (!ordenSeleccionadaKey) return;
+            const venta = obtenerOrdenPorKey(ordenSeleccionadaKey);
+            if (!venta) return;
+            const sucNombre = venta.sucursalNombre || getNombreSucursal(venta.sucursalId);
+            const armazonTexto = obtenerArmazonDeOrden(venta);
+
+            const micasItems = (venta.items || []).filter(item => item.tipo === 'MICA' || item.rx);
+            if (micasItems.length === 0) return;
+
+            let detalleMicasHtml = '';
+            micasItems.forEach((item) => {
+                const od = item.rx?.od || {};
+                const oi = item.rx?.oi || {};
+                const rxInfo = item.rx ? `
+                    <div style="margin-top: 6px; border: 1px solid #000; padding: 6px; font-size: 15px; font-family: monospace;">
+                        <div style="font-weight: 900; border-bottom: 1px solid #000; margin-bottom: 4px; text-transform: uppercase; font-size: 14px;">GRADUACIÓN (RX) - ${escapeHTML(item.rx.tipoArmazon || 'Armazón')}</div>
+                        <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 15px; margin-top: 3px;">
+                            <thead>
+                                <tr style="background: #ffffff; color: #000000; border-bottom: 2px solid #000;">
+                                    <th style="border: 1px solid #000; padding: 3px; font-weight: 900; font-size: 14px;">RX</th>
+                                    <th style="border: 1px solid #000; padding: 3px; font-weight: 900; font-size: 14px;">ESF</th>
+                                    <th style="border: 1px solid #000; padding: 3px; font-weight: 900; font-size: 14px;">CIL</th>
+                                    <th style="border: 1px solid #000; padding: 3px; font-weight: 900; font-size: 14px;">EJE</th>
+                                    <th style="border: 1px solid #000; padding: 3px; font-weight: 900; font-size: 14px;">A.D.D.</th>
+                                    <th style="border: 1px solid #000; padding: 3px; font-weight: 900; font-size: 14px;">A.O.</th>
+                                    <th style="border: 1px solid #000; padding: 3px; font-weight: 900; font-size: 14px;">D.I.</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">OD</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.esf || '0.00')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.cil || '0.00')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.eje || '-')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.add || '-')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.ao || '-')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.di || '-')}</td>
+                                </tr>
+                                <tr>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">OI</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.esf || '0.00')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.cil || '0.00')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.eje || '-')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.add || '-')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.ao || '-')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.di || '-')}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                ` : `<div style="font-style: italic; font-size: 11px; margin-top: 4px;">Sin graduación específica registrada.</div>`;
+
+                detalleMicasHtml += `
+                    <div style="margin-bottom: 8px; border-bottom: 1px dashed #000; padding-bottom: 6px;">
+                        <div><strong>Concepto:</strong> <span style="font-size: 13px; font-weight: 900;">${escapeHTML(item.nombre)}</span></div>
+                        <div><strong>Cantidad:</strong> ${escapeHTML(item.cantidad)}</div>
+                        ${rxInfo}
+                    </div>
+                `;
+            });
+
+            const printArea = document.getElementById('printArea');
+            printArea.innerHTML = `
+                <div style="font-family: sans-serif; font-size: 12px; font-weight: bold; color: #000; width: 100%; box-sizing: border-box; line-height: 1.3;">
+                    <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 6px;">
+                        <img src="opticas.jpeg" alt="Logo Óptica Betesda" style="width: 120px; max-height: 75px; object-fit: contain; margin: 0 auto 4px auto; display: block;" />
+                        <h2 style="margin: 0; font-size: 15px; text-transform: uppercase; font-weight: 900; color: #000;">ÓPTICA BETESDA</h2>
+                        <h3 style="margin: 4px 0 0 0; font-size: 12px; font-weight: 900; border: 1.5px solid #000; color: #000; padding: 2px; text-transform: uppercase;">ORDEN DE LABORATORIO</h3>
+                        <p style="margin: 3px 0 0 0; font-size: 13px; font-weight: 900; color: #000;">${escapeHTML(venta.nota)} • ${escapeHTML(sucNombre)}</p>
+                    </div>
+
+                    <div style="font-size: 12px; line-height: 1.4; margin-bottom: 6px; border-bottom: 1px solid #000; padding-bottom: 6px;">
+                        <div><strong>Sucursal Origen:</strong> ${escapeHTML(sucNombre)}</div>
+                        <div><strong>Fecha de Venta:</strong> ${escapeHTML(venta.fecha || '')} ${escapeHTML(venta.hora || '')}</div>
+                        <div><strong>Fecha de Entrega:</strong> <span style="font-size: 13px; font-weight: 900; text-decoration: underline;">${escapeHTML(venta.fechaEntrega || 'Por definir')}</span></div>
+                        <div><strong>Paciente:</strong> <span style="font-size: 13px; font-weight: 900; text-transform: uppercase;">${escapeHTML(venta.paciente)}</span></div>
+                        <div><strong>Teléfono:</strong> ${escapeHTML(venta.telefono || 'N/A')}</div>
+                        <div><strong>Armazón:</strong> <span style="font-size: 12px; font-weight: 900;">${escapeHTML(armazonTexto)}</span></div>
+                    </div>
+
+                    <div style="margin-bottom: 6px;">
+                        <div style="font-size: 11px; font-weight: 900; text-transform: uppercase; border-bottom: 1px solid #000; margin-bottom: 4px;">Detalle de Micas y Dioptrías:</div>
+                        ${detalleMicasHtml}
+                    </div>
+
+                    <div style="border-top: 1px solid #000; padding-top: 6px; margin-top: 8px; text-align: center; font-size: 11px;">
+                        <div>Observaciones / Taller:</div>
+                        <div style="border: 1px solid #000; height: 35px; margin-top: 3px;"></div>
+                    </div>
+
+                    <div style="text-align: center; margin-top: 10px; font-size: 11px; font-weight: bold; border-top: 1px dashed #000; padding-top: 4px;">
+                        Óptica Betesda - Control de Taller
+                    </div>
+                </div>
+            `;
+
+            registrarAuditoria('Impresión de Orden de Taller', `Se imprimió la orden de laboratorio ${venta.nota} (${sucNombre}).`);
+            setTimeout(() => { window.print(); }, 200);
+            showToast(`Imprimiendo Orden de Laboratorio para ${venta.nota}`, "success");
+        }
+
+        function showToast(msg, type="success") {
+            const t = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            if (!t) return;
+            document.getElementById('toastMessage').textContent = msg;
+            if (icon) {
+                icon.className = type === "error"
+                    ? "fa-solid fa-circle-xmark text-rose-400"
+                    : type === "info"
+                        ? "fa-solid fa-circle-info text-sky-300"
+                        : "fa-solid fa-circle-check text-betesda-yellow";
+            }
+            t.classList.remove('translate-y-24', 'opacity-0');
+            t.classList.add('translate-y-0', 'opacity-100');
+            setTimeout(() => { t.classList.remove('translate-y-0', 'opacity-100'); t.classList.add('translate-y-24', 'opacity-0'); }, 3000);
+        }
+    </script>
+</body>
+</html>
