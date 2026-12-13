@@ -331,11 +331,8 @@
 
     <script>
         const TALLER_MATRIZ = { id: 'SUC-001', nombre: 'Matriz' };
-        const SUCURSALES_DEFAULT = [
-            { id: 'SUC-001', nombre: 'Matriz' },
-            { id: 'SUC-002', nombre: 'Sucursal Reforma' },
-            { id: 'SUC-003', nombre: 'Sucursal Centro' }
-        ];
+        let sucursalesDB = [];
+        let sucursalActiva = null;
 
         // Alcance de sucursales (NO otorga automáticamente todos los módulos)
         function tieneAccesoGlobalSucursales(userObj) {
@@ -343,7 +340,7 @@
             const u = String(userObj.user || '').trim().toLowerCase();
             const r = String(userObj.role || '').trim().toLowerCase();
             const s = String(userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || '').trim().toUpperCase();
-            return u === 'admin' || userObj.accesoGlobalSucursales === true || s === 'TODAS' || s === 'ALL' || r.includes('administrador general');
+            return userObj.accesoGlobalSucursales === true;
         }
 
         // Solo el usuario principal 'Admin' tiene bypass total de módulos
@@ -395,57 +392,34 @@
             return null;
         }
 
-        function obtenerSucursales() {
-            let saved = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-            if (!Array.isArray(saved) || saved.length === 0) {
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(SUCURSALES_DEFAULT));
-                return [...SUCURSALES_DEFAULT];
-            }
-            if (!saved.some(s => s.id === TALLER_MATRIZ.id)) {
-                saved.unshift({ ...TALLER_MATRIZ });
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(saved));
-            }
-            return saved;
-        }
-
-        function obtenerSucursalActiva(userObj = null) {
-            const sucursales = obtenerSucursales();
-            if (userObj && !tieneAccesoGlobalSucursales(userObj)) {
-                const asignada = obtenerSucursalAsignadaUsuario(userObj, sucursales);
-                if (asignada) {
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    return asignada;
-                }
-            }
-            const savedId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa');
-            const found = sucursales.find(s => s.id === savedId);
-            return found || sucursales[0] || { ...TALLER_MATRIZ };
-        }
-
-        let sucursalesDB = obtenerSucursales();
-        let sucursalActiva = obtenerSucursalActiva();
-
-        let defaultAdmin = { user: 'Admin', pass: 'Alex150515', role: 'Administrador General', accesoGlobalSucursales: true, modulos: [...MODULOS_SISTEMA] };
-        let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-        let usersDB = (storedUsers && storedUsers.length > 0) ? storedUsers : [defaultAdmin];
         let currentUser = null;
-        let micasDB = JSON.parse(localStorage.getItem('opti_betesda_micas')) || [];
+        let micasDB = [];
         let editingId = null;
         let sidebarTimer = null;
 
-        window.onload = function() {
-            let adminFound = usersDB.find(u => u.user === 'Admin');
-            if (adminFound) {
-                const modulosActuales = Array.isArray(adminFound.modulos) ? adminFound.modulos : [];
-                const faltantes = MODULOS_SISTEMA.filter(m => !modulosActuales.includes(m));
-                if (faltantes.length > 0) {
-                    adminFound.modulos = [...modulosActuales, ...faltantes];
-                    localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-                }
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, {
+                credentials: 'same-origin',
+                ...options,
+                headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+            });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || `Error HTTP ${response.status}`);
+            return body;
+        }
+
+        window.addEventListener('load', checkSession);
+
+        function obtenerSucursales() { return sucursalesDB; }
+
+        function obtenerSucursalActiva(userObj = currentUser) {
+            if (sucursalActiva && sucursalesDB.some(s => String(s.id) === String(sucursalActiva.id))) return sucursalActiva;
+            if (userObj && !tieneAccesoGlobalSucursales(userObj)) {
+                sucursalActiva = obtenerSucursalAsignadaUsuario(userObj, sucursalesDB);
             }
-            checkSession();
-        };
+            sucursalActiva ||= sucursalesDB[0] || { ...TALLER_MATRIZ };
+            return sucursalActiva;
+        }
 
         function aplicarRestriccionSucursalUsuario() {
             sucursalesDB = obtenerSucursales();
@@ -457,8 +431,6 @@
                 const asignada = obtenerSucursalAsignadaUsuario(currentUser, sucursalesDB);
                 if (asignada) {
                     sucursalActiva = asignada;
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
                 }
             } else {
                 sucursalActiva = obtenerSucursalActiva(currentUser);
@@ -514,8 +486,6 @@
             const found = sucursalesDB.find(s => s.id === nuevaId);
             if (!found) return;
             sucursalActiva = found;
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
             aplicarInterfazSucursal();
             renderMicas();
             showToast(`Sucursal activa: ${sucursalActiva.nombre} (catálogo de micas compartido)`, "info");
@@ -543,46 +513,31 @@
             sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('inline-block', 'opacity-100'); el.classList.add('hidden', 'opacity-0'); });
         }
 
-        function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    usersDB = freshUsers;
-                    const syncedUser = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (syncedUser) {
-                        currentUser = { ...currentUser, ...syncedUser };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                    }
-                }
-
-                const pathParts = window.location.pathname.split('/');
-                const currentPage = pathParts[pathParts.length - 1] || 'catalogo_micas.html';
-                const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-
-                if (!esAdminPrincipalSistema(currentUser) && !permitidos.includes(currentPage)) {
-                    if (permitidos.length > 0) {
-                        window.location.href = permitidos[0];
-                    } else {
-                        logout();
-                        showToast("Tu usuario no tiene módulos asignados.", "error");
-                    }
+        async function checkSession() {
+            try {
+                const { user } = await apiRequest('/api/auth/me');
+                currentUser = user;
+                sucursalesDB = Array.isArray(user.sucursales) ? user.sucursales : [];
+                sucursalActiva = obtenerSucursalActiva(user);
+                const currentPage = window.location.pathname.split('/').pop() || 'catalogo_micas.html';
+                const permitidos = obtenerModulosPermitidosUsuario(user);
+                if (!esAdminPrincipalSistema(user) && !permitidos.includes(currentPage)) {
+                    if (permitidos.length) window.location.href = permitidos[0];
+                    else await logout();
                     return;
                 }
-
                 document.getElementById('loginScreen').classList.add('hidden');
                 document.getElementById('appContainer').classList.remove('hidden');
-                if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
-                if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
-                
+                document.getElementById('navUserName').textContent = user.user;
+                document.getElementById('navUserRole').textContent = user.role || 'Operador';
                 aplicarPermisosMenu();
-
                 startSidebarTimer();
                 renderSelectorSucursal();
                 aplicarInterfazSucursal();
-                renderMicas();
-            } else {
+                await cargarMicas();
+            } catch (error) {
+                currentUser = null;
+                if (error.message !== 'Inicia sesión para continuar.' && !error.message.includes('401')) showToast(error.message, 'error');
                 document.getElementById('loginScreen').classList.remove('hidden');
                 document.getElementById('appContainer').classList.add('hidden');
             }
@@ -603,20 +558,31 @@
             });
         }
 
-        function handleLogin() {
-            usersDB = JSON.parse(localStorage.getItem('opti_betesda_users')) || [defaultAdmin];
-            const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            const found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-            if (found) {
-                currentUser = { ...found };
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                checkSession();
-                showToast("Bienvenido", "success");
-            } else { showToast("Usuario o contraseña incorrectos", "error"); }
+        async function handleLogin() {
+            try {
+                await apiRequest('/api/auth/login', { method: 'POST', body: JSON.stringify({
+                    username: document.getElementById('loginUser').value.trim(),
+                    password: document.getElementById('loginPass').value
+                }) });
+                await checkSession();
+                showToast('Bienvenido', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
-        function logout() { sessionStorage.removeItem('opti_betesda_session'); checkSession(); }
+        async function logout() {
+            try { await apiRequest('/api/auth/logout', { method: 'POST' }); }
+            finally {
+                currentUser = null;
+                document.getElementById('loginScreen').classList.remove('hidden');
+                document.getElementById('appContainer').classList.add('hidden');
+            }
+        }
+
+        async function cargarMicas() {
+            const result = await apiRequest('/api/micas');
+            micasDB = result.micas || [];
+            renderMicas();
+        }
 
         function getPrefixByLinea(linea) {
             const l = (linea || '').toLowerCase();
@@ -656,7 +622,7 @@
             return candidato;
         }
 
-        function saveMicaPrecio() {
+        async function saveMicaPrecio() {
             const nombre = document.getElementById('nombreMica').value.trim();
             const linea = document.getElementById('lineaMica').value || 'ECONOMICA';
             const tipoFabricacion = document.getElementById('tipoFabricacion').value || 'TERMINADO';
@@ -672,47 +638,23 @@
                 return;
             }
 
-            if(editingId) {
-                const item = micasDB.find(x => x.id === editingId);
-                if(item) {
-                    if (!item.codigo || getPrefixByLinea(item.linea) !== getPrefixByLinea(linea)) {
-                        item.codigo = generateUniqueCodigoMica(linea, item.id);
-                    }
-                    item.nombre = nombre;
-                    item.linea = linea;
-                    item.tipoFabricacion = tipoFabricacion;
-                    item.categoria = categoria;
-                    item.rangoEsfera = rangoEsfera;
-                    item.rangoCilindro = rangoCilindro;
-                    item.precioLinea = precioLinea;
-                    item.precioRegalo = precioRegalo;
-                    item.precioPaciente = precioPaciente;
-                    item.compartido = true;
-                    item.tallerCentral = TALLER_MATRIZ.id;
-                    item.actualizadoPorSucursalId = sucursalActiva.id;
-                }
-                showToast("Tarifa actualizada en catálogo compartido", "success");
-            } else {
-                const codigoUnico = generateUniqueCodigoMica(linea);
-                micasDB.push({
-                    id: Date.now().toString(),
-                    codigo: codigoUnico,
-                    nombre, linea, tipoFabricacion, categoria, rangoEsfera, rangoCilindro,
-                    precioLinea, precioRegalo, precioPaciente,
-                    compartido: true,
-                    tallerCentral: TALLER_MATRIZ.id,
-                    registradoPorSucursalId: sucursalActiva.id
+            const existing = editingId ? micasDB.find(x => x.id === editingId) : null;
+            const wasEditing = Boolean(editingId);
+            const codigo = existing?.codigo && getPrefixByLinea(existing.linea) === getPrefixByLinea(linea)
+                ? existing.codigo
+                : generateUniqueCodigoMica(linea, editingId);
+            const payload = { codigo, nombre, linea, tipoFabricacion, categoria, rangoEsfera, rangoCilindro, precioLinea, precioRegalo, precioPaciente };
+            try {
+                await apiRequest(editingId ? `/api/micas/${encodeURIComponent(editingId)}` : '/api/micas', {
+                    method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload)
                 });
-                showToast("Mica registrada en catálogo compartido", "success");
-            }
-
-            localStorage.setItem('opti_betesda_micas', JSON.stringify(micasDB));
-            resetForm();
-            renderMicas();
+                resetForm();
+                await cargarMicas();
+                showToast(wasEditing ? 'Tarifa actualizada en catálogo compartido' : 'Mica registrada en catálogo compartido', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function renderMicas() {
-            micasDB = JSON.parse(localStorage.getItem('opti_betesda_micas')) || [];
             const tbody = document.getElementById('micasTableBody');
             if(!tbody) return;
             tbody.innerHTML = '';
@@ -829,12 +771,14 @@
             document.getElementById('btnCancel').classList.add('hidden');
         }
 
-        function deleteMica(id) {
-            if(editingId === id) resetForm();
-            micasDB = micasDB.filter(x => x.id !== id);
-            localStorage.setItem('opti_betesda_micas', JSON.stringify(micasDB));
-            renderMicas();
-            showToast("Registro eliminado del catálogo compartido", "info");
+        async function deleteMica(id) {
+            if (!confirm('¿Eliminar esta mica del catálogo?')) return;
+            try {
+                const result = await apiRequest(`/api/micas/${encodeURIComponent(id)}`, { method: 'DELETE' });
+                if (editingId === id) resetForm();
+                await cargarMicas();
+                showToast(result.deleted ? 'Registro eliminado del catálogo compartido' : 'La mica se inactivó porque tiene ventas relacionadas', result.deleted ? 'info' : 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function descargarPlantillaExcel() {
@@ -863,7 +807,7 @@
             if (!file) return;
 
             const reader = new FileReader();
-            reader.onload = function(evt) {
+            reader.onload = async function(evt) {
                 try {
                     const data = new Uint8Array(evt.target.result);
                     const workbook = XLSX.read(data, { type: 'array' });
@@ -885,7 +829,7 @@
                     let nuevosCount = 0;
                     let omitidosCount = 0;
 
-                    jsonRows.forEach((row) => {
+                    for (const row of jsonRows) {
                         const normRow = {};
                         for (let key in row) {
                             const cleanKey = key.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -930,8 +874,7 @@
                                 const codigoUnico = (codigoExcel && !codigoYaExiste(codigoExcel))
                                     ? codigoExcel
                                     : generateUniqueCodigoMica(linea);
-                                micasDB.push({
-                                    id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
+                                const micaNueva = {
                                     codigo: codigoUnico,
                                     nombre,
                                     linea,
@@ -941,18 +884,21 @@
                                     rangoCilindro,
                                     precioLinea,
                                     precioRegalo,
-                                    precioPaciente,
-                                    compartido: true,
-                                    tallerCentral: TALLER_MATRIZ.id,
-                                    registradoPorSucursalId: sucursalActiva.id
-                                });
-                                nuevosCount++;
+                                    precioPaciente
+                                };
+                                try {
+                                    const creada = await apiRequest('/api/micas', { method: 'POST', body: JSON.stringify(micaNueva) });
+                                    micasDB.push(creada.mica);
+                                    nuevosCount++;
+                                } catch (error) {
+                                    if (error.message.includes('Ya existe una mica')) omitidosCount++;
+                                    else throw error;
+                                }
                             }
                         }
-                    });
+                    }
 
-                    localStorage.setItem('opti_betesda_micas', JSON.stringify(micasDB));
-                    renderMicas();
+                    await cargarMicas();
 
                     if (nuevosCount === 0 && omitidosCount > 0) {
                         showToast(`No se agregaron micas. Se omitieron ${omitidosCount} duplicadas.`, "info");

@@ -437,12 +437,15 @@
     </div>
 
     <script>
-        const TALLER_MATRIZ = { id: 'SUC-001', nombre: 'Matriz' };
-        const SUCURSALES_DEFAULT = [
-            { id: 'SUC-001', nombre: 'Matriz' },
-            { id: 'SUC-002', nombre: 'Sucursal Reforma' },
-            { id: 'SUC-003', nombre: 'Sucursal Centro' }
-        ];
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, {
+                credentials: 'same-origin', ...options,
+                headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+            });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || `Error HTTP ${response.status}`);
+            return body;
+        }
 
         function escapeHTML(str) {
             return String(str ?? '')
@@ -481,314 +484,86 @@
             );
         }
 
-        // Alcance de sucursales (NO otorga automáticamente todos los módulos)
-        function tieneAccesoGlobalSucursales(userObj) {
-            if (!userObj) return false;
-            const u = String(userObj.user || '').trim().toLowerCase();
-            const r = String(userObj.role || '').trim().toLowerCase();
-            const s = String(userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || '').trim().toUpperCase();
-            return u === 'admin' || userObj.accesoGlobalSucursales === true || s === 'TODAS' || s === 'ALL' || r.includes('administrador general');
-        }
+        function tieneAccesoGlobalSucursales(userObj) { return Boolean(userObj?.accesoGlobalSucursales); }
+        function obtenerModulosPermitidosUsuario(userObj) { return Array.isArray(userObj?.modulos) ? userObj.modulos : []; }
 
-        // Solo el usuario principal 'Admin' tiene bypass total de módulos
-        function esAdminPrincipalSistema(userObj) {
-            if (!userObj) return false;
-            return String(userObj.user || '').trim().toLowerCase() === 'admin';
-        }
-
-        const MODULOS_SISTEMA = [
-            'index.html',
-            'catalogo_micas.html',
-            'servicios.html',
-            'inventario.html',
-            'etiquetado.html',
-            'existencias.html',
-            'entrada_directa.html',
-            'ventas.html',
-            'taller.html',
-            'sucursales.html',
-            'rutas.html',
-            'historial.html',
-            'loggin.html',
-            'medicamentos.html',
-            'auditoria_operativa.html'
-        ];
-
-        function obtenerModulosPermitidosUsuario(userObj) {
-            if (!userObj) return [];
-            if (esAdminPrincipalSistema(userObj)) {
-                return Array.isArray(userObj.modulos) && userObj.modulos.length > 0
-                    ? [...userObj.modulos]
-                    : [...MODULOS_SISTEMA];
-            }
-            return Array.isArray(userObj.modulos) ? [...userObj.modulos] : [];
-        }
-
-        function obtenerSucursalAsignadaUsuario(userObj, sucursales) {
-            if (!userObj) return null;
-            const assignedId = userObj.sucursalId || userObj.sucursal_id || userObj.sucursal;
-            if (assignedId && !['TODAS', 'ALL'].includes(String(assignedId).trim().toUpperCase())) {
-                const byId = sucursales.find(s => String(s.id).toLowerCase() === String(assignedId).toLowerCase());
-                if (byId) return byId;
-            }
-            const assignedName = userObj.sucursalNombre || userObj.sucursal_nombre;
-            if (assignedName) {
-                const byName = sucursales.find(s => String(s.nombre).toLowerCase() === String(assignedName).toLowerCase());
-                if (byName) return byName;
-            }
-            return null;
-        }
-
-        function obtenerSucursales() {
-            let saved = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-            if (!Array.isArray(saved) || saved.length === 0) {
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(SUCURSALES_DEFAULT));
-                return [...SUCURSALES_DEFAULT];
-            }
-            if (!saved.some(s => s.id === TALLER_MATRIZ.id)) {
-                saved.unshift({ ...TALLER_MATRIZ });
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(saved));
-            }
-            return saved;
-        }
-
-        function obtenerSucursalActiva(userObj = null) {
-            const sucursales = obtenerSucursales();
-            if (userObj && !tieneAccesoGlobalSucursales(userObj)) {
-                const asignada = obtenerSucursalAsignadaUsuario(userObj, sucursales);
-                if (asignada) {
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    return asignada;
-                }
-            }
-            const savedId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa');
-            const found = sucursales.find(s => s.id === savedId);
-            return found || sucursales[0] || { ...TALLER_MATRIZ };
-        }
-
-        let sucursalesDB = obtenerSucursales();
-        let sucursalActiva = obtenerSucursalActiva();
-
-        function perteneceASucursalActiva(item) {
-            if (!item || !item.sucursalId) {
-                return sucursalActiva.id === TALLER_MATRIZ.id;
-            }
-            return item.sucursalId === sucursalActiva.id;
-        }
-
-        let defaultAdmin = { user: 'Admin', pass: 'Alex150515', role: 'Administrador General', accesoGlobalSucursales: true, modulos: [...MODULOS_SISTEMA] };
-        let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-        let usersDB = (storedUsers && storedUsers.length > 0) ? storedUsers : [defaultAdmin];
-        let currentUser = null;
-        let productHistory = JSON.parse(localStorage.getItem('opti_betesda_history')) || [];
-        let existenciasDB = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || JSON.parse(localStorage.getItem('opti_betesda_inventario')) || [];
-        let ventasDB = JSON.parse(localStorage.getItem('opti_betesda_ventas')) || [];
-        let sidebarTimer = null;
-
-        window.onload = function() {
-            let adminFound = usersDB.find(u => u.user === 'Admin');
-            if (adminFound) {
-                const modulosActuales = Array.isArray(adminFound.modulos) ? adminFound.modulos : [];
-                const faltantes = MODULOS_SISTEMA.filter(m => !modulosActuales.includes(m));
-                if (faltantes.length > 0) {
-                    adminFound.modulos = [...modulosActuales, ...faltantes];
-                    localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-                }
-            }
-            checkSession();
-        };
+        let sucursalesDB = [], sucursalActiva = null, currentUser = null;
+        let productHistory = [], existenciasDB = [], sidebarTimer = null;
+        window.onload = async () => { await checkSession(); };
 
         function aplicarRestriccionSucursalUsuario() {
-            sucursalesDB = obtenerSucursales();
             const sel = document.getElementById('selectSucursalActiva');
             const lockedBadge = document.getElementById('sucursalLockedBadge');
-            const puedeCambiar = !currentUser || tieneAccesoGlobalSucursales(currentUser);
-
-            if (!puedeCambiar) {
-                const asignada = obtenerSucursalAsignadaUsuario(currentUser, sucursalesDB);
-                if (asignada) {
-                    sucursalActiva = asignada;
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                }
-            } else {
-                sucursalActiva = obtenerSucursalActiva(currentUser);
-            }
-
+            const puedeCambiar = tieneAccesoGlobalSucursales(currentUser);
+            const visibles = puedeCambiar ? sucursalesDB : sucursalesDB.filter(s => String(s.id) === String(sucursalActiva?.id));
             if (sel) {
                 sel.innerHTML = '';
-                const opcionesVisibles = puedeCambiar
-                    ? sucursalesDB
-                    : sucursalesDB.filter(s => s.id === sucursalActiva.id);
-
-                (opcionesVisibles.length > 0 ? opcionesVisibles : [sucursalActiva]).forEach(s => {
-                    const opt = document.createElement('option');
-                    opt.value = s.id;
-                    opt.textContent = `${s.nombre} (${s.id})`;
-                    if (s.id === sucursalActiva.id) opt.selected = true;
+                visibles.forEach(s => {
+                    const opt = document.createElement('option'); opt.value = s.id;
+                    opt.textContent = String(s.nombre) + ' (' + String(s.id) + ')';
+                    if (String(s.id) === String(sucursalActiva?.id)) opt.selected = true;
                     sel.appendChild(opt);
                 });
-
                 sel.disabled = !puedeCambiar;
-                sel.classList.toggle('cursor-pointer', puedeCambiar);
-                sel.classList.toggle('cursor-not-allowed', !puedeCambiar);
-                sel.classList.toggle('opacity-90', !puedeCambiar);
             }
-
-            if (lockedBadge) {
-                if (!puedeCambiar) {
-                    lockedBadge.textContent = '· Asignada';
-                    lockedBadge.classList.remove('hidden');
-                } else {
-                    lockedBadge.classList.add('hidden');
-                }
-            }
+            lockedBadge?.classList.toggle('hidden', puedeCambiar);
+            if (!puedeCambiar && lockedBadge) lockedBadge.textContent = '· Asignada';
         }
-
-        function renderSelectorSucursal() {
-            aplicarRestriccionSucursalUsuario();
-        }
-
+        function renderSelectorSucursal() { aplicarRestriccionSucursalUsuario(); }
         function aplicarInterfazSucursal() {
-            if (document.getElementById('headerSucursalNombre')) {
-                document.getElementById('headerSucursalNombre').textContent = sucursalActiva.nombre;
-            }
-            if (document.getElementById('lblSucursalSubtitulo')) {
-                document.getElementById('lblSucursalSubtitulo').textContent = sucursalActiva.nombre;
-            }
-            if (document.getElementById('modalExistenciaSucursalNombre')) {
-                document.getElementById('modalExistenciaSucursalNombre').textContent = sucursalActiva.nombre;
-            }
-            if (document.getElementById('modalReportesSucursalNombre')) {
-                document.getElementById('modalReportesSucursalNombre').textContent = sucursalActiva.nombre;
-            }
-        }
-
-        function cambiarSucursalActiva(nuevaId) {
-            if (!tieneAccesoGlobalSucursales(currentUser)) {
-                aplicarRestriccionSucursalUsuario();
-                aplicarInterfazSucursal();
-                showToast(`Tu usuario está asignado únicamente a ${sucursalActiva.nombre}`, "info");
-                return;
-            }
-            const found = sucursalesDB.find(s => s.id === nuevaId);
-            if (!found) return;
-            sucursalActiva = found;
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
-            aplicarInterfazSucursal();
-            loadFiltroMarcas();
-            renderExistencias();
-            showToast(`Mostrando existencias de ${sucursalActiva.nombre}`, "info");
-        }
-
-        function startSidebarTimer() {
-            clearTimeout(sidebarTimer);
-            sidebarTimer = setTimeout(() => { collapseSidebar(); }, 3000);
-        }
-
-        function expandSidebar() {
-            clearTimeout(sidebarTimer);
-            const sidebar = document.getElementById('sidebar');
-            if (!sidebar) return;
-            sidebar.classList.remove('md:w-16');
-            sidebar.classList.add('md:w-64');
-            sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('hidden', 'opacity-0'); el.classList.add('inline-block', 'opacity-100'); });
-        }
-
-        function collapseSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            if (!sidebar) return;
-            sidebar.classList.remove('md:w-64');
-            sidebar.classList.add('md:w-16');
-            sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('inline-block', 'opacity-100'); el.classList.add('hidden', 'opacity-0'); });
-        }
-
-        function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    usersDB = freshUsers;
-                    const syncedUser = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (syncedUser) {
-                        currentUser = { ...currentUser, ...syncedUser };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                    }
-                }
-                
-                const pathParts = window.location.pathname.split('/');
-                const currentPage = pathParts[pathParts.length - 1] || 'existencias.html';
-                const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-
-                if (!esAdminPrincipalSistema(currentUser) && !permitidos.includes(currentPage)) {
-                    if (permitidos.length > 0) {
-                        window.location.href = permitidos[0];
-                    } else {
-                        logout();
-                        showToast("Tu usuario no tiene módulos asignados.", "error");
-                    }
-                    return;
-                }
-
-                document.getElementById('loginScreen').classList.add('hidden');
-                document.getElementById('appContainer').classList.remove('hidden');
-                if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
-                if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
-                
-                aplicarPermisosMenu();
-                startSidebarTimer();
-                renderSelectorSucursal();
-                aplicarInterfazSucursal();
-                loadFiltroMarcas();
-                renderExistencias();
-            } else {
-                document.getElementById('loginScreen').classList.remove('hidden');
-                document.getElementById('appContainer').classList.add('hidden');
-            }
-        }
-
-        // Respeta estrictamente los módulos permitidos aunque tenga acceso a todas las sucursales
-        function aplicarPermisosMenu() {
-            const sidebarLinks = document.querySelectorAll('#sidebar a[data-module]');
-            const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-            const esAdminMain = esAdminPrincipalSistema(currentUser);
-            sidebarLinks.forEach(link => {
-                const moduleName = link.getAttribute('data-module');
-                if (esAdminMain || permitidos.includes(moduleName)) {
-                    link.style.display = '';
-                } else {
-                    link.style.display = 'none';
-                }
+            if (!sucursalActiva) return;
+            ['headerSucursalNombre', 'lblSucursalSubtitulo', 'modalExistenciaSucursalNombre', 'modalReportesSucursalNombre'].forEach(id => {
+                const el = document.getElementById(id); if (el) el.textContent = sucursalActiva.nombre;
             });
         }
-
-        function handleLogin() {
-            usersDB = JSON.parse(localStorage.getItem('opti_betesda_users')) || [defaultAdmin];
-            const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-            
-            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
-                found = { ...defaultAdmin };
-            }
-
-            if (found) {
-                currentUser = { ...found };
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                document.getElementById('loginScreen').classList.add('hidden');
-                checkSession();
-                showToast("Bienvenido", "success");
-            } else { 
-                showToast("Usuario o contraseña incorrectos", "error"); 
+        async function cambiarSucursalActiva(nuevaId) {
+            if (!tieneAccesoGlobalSucursales(currentUser)) return;
+            const found = sucursalesDB.find(s => String(s.id) === String(nuevaId)); if (!found) return;
+            sucursalActiva = found; aplicarRestriccionSucursalUsuario(); aplicarInterfazSucursal();
+            await cargarExistenciasDesdeAPI(); showToast('Mostrando existencias de ' + sucursalActiva.nombre, 'info');
+        }
+        function startSidebarTimer() { clearTimeout(sidebarTimer); sidebarTimer = setTimeout(collapseSidebar, 3000); }
+        function expandSidebar() {
+            clearTimeout(sidebarTimer); const sidebar = document.getElementById('sidebar'); if (!sidebar) return;
+            sidebar.classList.remove('md:w-16'); sidebar.classList.add('md:w-64');
+            sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('hidden', 'opacity-0'); el.classList.add('inline-block', 'opacity-100'); });
+        }
+        function collapseSidebar() {
+            const sidebar = document.getElementById('sidebar'); if (!sidebar) return;
+            sidebar.classList.remove('md:w-64'); sidebar.classList.add('md:w-16');
+            sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('inline-block', 'opacity-100'); el.classList.add('hidden', 'opacity-0'); });
+        }
+        async function checkSession() {
+            try {
+                const result = await apiRequest('/api/auth/me'); const user = result.user; currentUser = user;
+                sucursalesDB = Array.isArray(user.sucursales) ? user.sucursales : [];
+                const page = window.location.pathname.split('/').pop() || 'existencias.html';
+                const modules = obtenerModulosPermitidosUsuario(user);
+                if (!modules.includes(page)) { if (modules[0]) window.location.href = modules[0]; else throw new Error('Tu usuario no tiene módulos asignados.'); return; }
+                const assigned = user.sucursalId && user.sucursalId !== 'ALL' ? sucursalesDB.find(s => String(s.id) === String(user.sucursalId)) : null;
+                sucursalActiva = assigned || sucursalesDB[0] || null;
+                if (!sucursalActiva) throw new Error('Tu usuario no tiene una sucursal activa asignada.');
+                document.getElementById('loginScreen').classList.add('hidden'); document.getElementById('appContainer').classList.remove('hidden');
+                document.getElementById('navUserName').textContent = user.user; document.getElementById('navUserRole').textContent = user.role || 'Operador';
+                aplicarPermisosMenu(); renderSelectorSucursal(); aplicarInterfazSucursal(); startSidebarTimer(); await cargarExistenciasDesdeAPI();
+            } catch (error) {
+                currentUser = null; document.getElementById('loginScreen').classList.remove('hidden'); document.getElementById('appContainer').classList.add('hidden');
+                if (!/autenticad|sesión/i.test(error.message)) showToast(error.message, 'error');
             }
         }
-
-        function logout() { 
-            sessionStorage.removeItem('opti_betesda_session'); 
-            location.reload(); 
+        function aplicarPermisosMenu() {
+            const permitidos = obtenerModulosPermitidosUsuario(currentUser);
+            document.querySelectorAll('#sidebar a[data-module]').forEach(link => { link.style.display = permitidos.includes(link.getAttribute('data-module')) ? '' : 'none'; });
+        }
+        async function handleLogin() {
+            try {
+                await apiRequest('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: document.getElementById('loginUser').value.trim(), password: document.getElementById('loginPass').value }) });
+                document.getElementById('loginPass').value = ''; await checkSession(); if (currentUser) showToast('Bienvenido', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
+        }
+        async function logout() {
+            try { await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (_) {}
+            currentUser = null; document.getElementById('loginScreen').classList.remove('hidden'); document.getElementById('appContainer').classList.add('hidden');
         }
 
         function normalizarTipo(tipoRaw) {
@@ -798,116 +573,38 @@
             return '1';
         }
 
-        function buscarRespaldoCosto(tipoNum, marca, modelo, historyList, existList) {
-            const mLower = (marca || '').trim().toLowerCase();
-            const modLower = (modelo || '').trim().toLowerCase();
-
-            const enHistorial = historyList.find(h =>
-                normalizarTipo(h.tipo) === tipoNum &&
-                String(h.marcaNombre || h.marca || '').trim().toLowerCase() === mLower &&
-                String(h.modeloNombre || h.modelo || '').trim().toLowerCase() === modLower &&
-                obtenerCostoItem(h) > 0
-            );
-            if (enHistorial) return obtenerCostoItem(enHistorial);
-
-            const enExistencias = existList.find(e =>
-                normalizarTipo(e.tipo) === tipoNum &&
-                String(e.marca || e.marcaNombre || '').trim().toLowerCase() === mLower &&
-                String(e.modelo || e.modeloNombre || '').trim().toLowerCase() === modLower &&
-                obtenerCostoItem(e) > 0
-            );
-            if (enExistencias) return obtenerCostoItem(enExistencias);
-
-            return 0;
-        }
-
-        function buscarRespaldoVenta(tipoNum, marca, modelo, historyList, existList) {
-            const mLower = (marca || '').trim().toLowerCase();
-            const modLower = (modelo || '').trim().toLowerCase();
-
-            const enHistorial = historyList.find(h =>
-                normalizarTipo(h.tipo) === tipoNum &&
-                String(h.marcaNombre || h.marca || '').trim().toLowerCase() === mLower &&
-                String(h.modeloNombre || h.modelo || '').trim().toLowerCase() === modLower &&
-                obtenerPrecioVentaItem(h) > 0
-            );
-            if (enHistorial) return obtenerPrecioVentaItem(enHistorial);
-
-            const enExistencias = existList.find(e =>
-                normalizarTipo(e.tipo) === tipoNum &&
-                String(e.marca || e.marcaNombre || '').trim().toLowerCase() === mLower &&
-                String(e.modelo || e.modeloNombre || '').trim().toLowerCase() === modLower &&
-                obtenerPrecioVentaItem(e) > 0
-            );
-            if (enExistencias) return obtenerPrecioVentaItem(enExistencias);
-
-            return 0;
+        async function cargarExistenciasDesdeAPI() {
+            if (!sucursalActiva) return;
+            try {
+                const branch = encodeURIComponent(sucursalActiva.id);
+                const [catalog, stock] = await Promise.all([
+                    apiRequest('/api/inventory/catalog?sucursalId=' + branch),
+                    apiRequest('/api/inventory/stock?sucursalId=' + branch)
+                ]);
+                productHistory = catalog.productos || [];
+                existenciasDB = stock.existencias || [];
+                loadFiltroMarcas();
+                renderExistencias();
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function obtenerCatalogoConsolidadoSucursal() {
-            productHistory = JSON.parse(localStorage.getItem('opti_betesda_history')) || [];
-            existenciasDB = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || JSON.parse(localStorage.getItem('opti_betesda_inventario')) || [];
-
-            const mapa = new Map();
-
-            productHistory.forEach(p => {
-                if (p.sucursalId && !perteneceASucursalActiva(p)) return;
-                const tipoNum = normalizarTipo(p.tipo);
-                const marca = (p.marcaNombre || p.marca || '').trim();
-                const modelo = (p.modeloNombre || p.modelo || '').trim();
-                if (!marca && !modelo) return;
-
-                const clave = `${tipoNum}|${marca.toLowerCase()}|${modelo.toLowerCase()}`;
-                const costo = obtenerCostoItem(p);
-                const venta = obtenerPrecioVentaItem(p);
-
-                const prev = mapa.get(clave) || {
-                    tipo: tipoNum,
-                    marcaNombre: marca || 'S/M',
-                    modeloNombre: modelo || 'S/M',
-                    precioCompra: 0,
-                    precioVenta: 0
-                };
-
-                if (costo > 0) prev.precioCompra = costo;
-                if (venta > 0) prev.precioVenta = venta;
-                mapa.set(clave, prev);
+            const stockByArticle = new Map();
+            existenciasDB.forEach(row => {
+                const key = String(row.articuloId);
+                const agg = stockByArticle.get(key) || { cantidad: 0, costoTotal: 0 };
+                const qty = Number(row.cantidad) || 0;
+                agg.cantidad += qty;
+                agg.costoTotal += qty * (Number(row.costo) || 0);
+                stockByArticle.set(key, agg);
             });
-
-            existenciasDB.filter(perteneceASucursalActiva).forEach(item => {
-                const tipoNum = normalizarTipo(item.tipo);
-                const marca = (item.marca || item.marcaNombre || '').trim();
-                const modelo = (item.modelo || item.modeloNombre || '').trim();
-                if (!marca && !modelo) return;
-
-                const clave = `${tipoNum}|${marca.toLowerCase()}|${modelo.toLowerCase()}`;
-                const costoItem = obtenerCostoItem(item);
-                const ventaItem = obtenerPrecioVentaItem(item);
-
-                const prev = mapa.get(clave) || {
-                    tipo: tipoNum,
-                    marcaNombre: marca || 'S/M',
-                    modeloNombre: modelo || 'S/M',
-                    precioCompra: 0,
-                    precioVenta: 0
-                };
-
-                if (costoItem > 0) {
-                    prev.precioCompra = costoItem;
-                } else if (prev.precioCompra === 0) {
-                    prev.precioCompra = buscarRespaldoCosto(tipoNum, marca, modelo, productHistory, existenciasDB);
-                }
-
-                if (ventaItem > 0) {
-                    prev.precioVenta = ventaItem;
-                } else if (prev.precioVenta === 0) {
-                    prev.precioVenta = buscarRespaldoVenta(tipoNum, marca, modelo, productHistory, existenciasDB);
-                }
-
-                mapa.set(clave, prev);
+            return productHistory.map(product => {
+                const stock = stockByArticle.get(String(product.articuloId || product.id)) || { cantidad: 0, costoTotal: 0 };
+                return { ...product, tipo: normalizarTipo(product.tipo), marcaNombre: product.marcaNombre || product.marca || '',
+                    modeloNombre: product.modeloNombre || product.modelo || '', cantidad: stock.cantidad,
+                    precioCompra: stock.cantidad > 0 ? stock.costoTotal / stock.cantidad : Number(product.precioCompra) || 0,
+                    precioVenta: Number(product.precioVenta) || 0 };
             });
-
-            return Array.from(mapa.values());
         }
 
         function loadFiltroMarcas() {
@@ -939,36 +636,13 @@
             }
         }
 
-        function calcularStockReal(marca, modelo) {
-            existenciasDB = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || JSON.parse(localStorage.getItem('opti_betesda_inventario')) || [];
-            ventasDB = JSON.parse(localStorage.getItem('opti_betesda_ventas')) || [];
-
-            let total = 0;
-            existenciasDB.filter(perteneceASucursalActiva).forEach(item => {
-                const itemMarca = (item.marca || item.marcaNombre || '').trim().toLowerCase();
-                const itemModelo = (item.modelo || item.modeloNombre || '').trim().toLowerCase();
-                if (itemMarca === (marca || '').trim().toLowerCase() &&
-                    itemModelo === (modelo || '').trim().toLowerCase()) {
-                    total += parseInt(item.cantidad, 10) || 0;
-                }
-            });
-
-            ventasDB.filter(perteneceASucursalActiva).forEach(venta => {
-                const estadoVenta = String(venta.estado || venta.estatus || '').toLowerCase();
-                if (estadoVenta.includes('cancel') || estadoVenta.includes('anul')) return;
-                if (venta.items && Array.isArray(venta.items)) {
-                    venta.items.forEach(vi => {
-                        const viMarca = (vi.marca || vi.marcaNombre || '').trim().toLowerCase();
-                        const viModelo = (vi.modelo || vi.modeloNombre || '').trim().toLowerCase();
-                        if (viMarca === (marca || '').trim().toLowerCase() &&
-                            viModelo === (modelo || '').trim().toLowerCase()) {
-                            total -= parseInt(vi.cantidad || vi.cant || 1, 10);
-                        }
-                    });
-                }
-            });
-
-            return total >= 0 ? total : 0;
+        function calcularStockReal(marca, modelo, articuloId = null) {
+            return existenciasDB.reduce((total, row) => {
+                if (articuloId && String(row.articuloId) !== String(articuloId)) return total;
+                const sameBrand = String(row.marca || '').trim().toLowerCase() === String(marca || '').trim().toLowerCase();
+                const sameModel = String(row.modelo || '').trim().toLowerCase() === String(modelo || '').trim().toLowerCase();
+                return total + (sameBrand && sameModel ? Number(row.cantidad) || 0 : 0);
+            }, 0);
         }
 
         function obtenerExistenciasFiltradas() {
@@ -995,7 +669,7 @@
                 if (!passesFilters) return false;
 
                 if (!isSearching) {
-                    const stockCheck = calcularStockReal(p.marcaNombre, p.modeloNombre);
+                    const stockCheck = calcularStockReal(p.marcaNombre, p.modeloNombre, p.articuloId || p.id);
                     if (stockCheck <= 0) return false;
                 }
 
@@ -1029,7 +703,7 @@
                 if (p.tipo === '2') tipoLabel = 'Accesorio';
                 if (p.tipo === '3') tipoLabel = 'Lente C.';
 
-                const stock = calcularStockReal(p.marcaNombre, p.modeloNombre);
+                const stock = calcularStockReal(p.marcaNombre, p.modeloNombre, p.articuloId || p.id);
                 totalPiezas += stock;
 
                 const pCompra = obtenerCostoItem(p);
@@ -1079,50 +753,32 @@
             document.getElementById('modalNuevaExistencia').classList.add('hidden');
         }
 
-        function guardarNuevaExistencia() {
+        async function guardarNuevaExistencia() {
             const tipo = document.getElementById('exTipo').value;
             const marca = document.getElementById('exMarca').value.trim();
             const modelo = document.getElementById('exModelo').value.trim();
-            const lote = document.getElementById('exLote').value.trim();
-            const cantidad = Math.max(0, parseInt(document.getElementById('exCantidad').value, 10) || 0);
-            const fecha = new Date().toISOString().split('T')[0];
-
-            productHistory = JSON.parse(localStorage.getItem('opti_betesda_history')) || [];
-            existenciasDB = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || JSON.parse(localStorage.getItem('opti_betesda_inventario')) || [];
-
-            const inputCompra = extraerNumero(document.getElementById('exPrecioCompra')?.value);
-            const inputVenta = extraerNumero(document.getElementById('exPrecioVenta')?.value);
-
-            const precioCompraFinal = inputCompra > 0
-                ? inputCompra
-                : buscarRespaldoCosto(normalizarTipo(tipo), marca, modelo, productHistory, existenciasDB);
-
-            const precioVentaFinal = inputVenta > 0
-                ? inputVenta
-                : buscarRespaldoVenta(normalizarTipo(tipo), marca, modelo, productHistory, existenciasDB);
-
-            existenciasDB.unshift({
-                id: Date.now(),
-                sucursalId: sucursalActiva.id,
-                sucursalNombre: sucursalActiva.nombre,
-                tipo,
-                marca,
-                modelo,
-                lote,
-                fecha,
-                cantidad,
-                precioCompra: precioCompraFinal,
-                precioVenta: precioVentaFinal
-            });
-            localStorage.setItem('opti_betesda_existencias', JSON.stringify(existenciasDB));
-            if (localStorage.getItem('opti_betesda_inventario') !== null) {
-                localStorage.setItem('opti_betesda_inventario', JSON.stringify(existenciasDB));
+            const lote = document.getElementById('exLote').value.trim().toUpperCase();
+            const cantidad = parseInt(document.getElementById('exCantidad').value, 10);
+            const costo = extraerNumero(document.getElementById('exPrecioCompra')?.value);
+            const precioVenta = extraerNumero(document.getElementById('exPrecioVenta')?.value);
+            if (!marca || !modelo || !lote || !Number.isInteger(cantidad) || cantidad < 1 || costo < 0 || precioVenta < 0) {
+                showToast('Completa producto, lote, cantidad y precios válidos.', 'error'); return;
             }
-
-            cerrarModalNuevaExistencia();
-            loadFiltroMarcas();
-            renderExistencias();
-            showToast(`Existencia agregada a ${sucursalActiva.nombre}`, "success");
+            const product = productHistory.find(p => normalizarTipo(p.tipo) === normalizarTipo(tipo)
+                && String(p.marcaNombre || '').trim().toLowerCase() === marca.toLowerCase()
+                && String(p.modeloNombre || '').trim().toLowerCase() === modelo.toLowerCase());
+            if (!product) {
+                showToast('Ese artículo no está registrado en el catálogo de MySQL. Créalo primero en Catálogo de Productos.', 'error'); return;
+            }
+            try {
+                await apiRequest('/api/inventory/adjustments', { method: 'POST', body: JSON.stringify({
+                    sucursalId: sucursalActiva.id, articuloId: product.articuloId || product.id,
+                    lote, cantidadCambio: cantidad, costo, precioVenta, motivo: 'Entrada manual desde existencias'
+                }) });
+                cerrarModalNuevaExistencia();
+                await cargarExistenciasDesdeAPI();
+                showToast('Entrada registrada y existencias actualizadas en MySQL.', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         // ================= MÓDULO DE REPORTES =================
@@ -1191,7 +847,7 @@
             let slugArchivo = 'Con_Existencias';
 
             const registros = catalogo.map(p => {
-                const stock = calcularStockReal(p.marcaNombre, p.modeloNombre);
+                const stock = calcularStockReal(p.marcaNombre, p.modeloNombre, p.articuloId || p.id);
                 const pCompra = obtenerCostoItem(p);
                 const pVenta = obtenerPrecioVentaItem(p);
                 let tipoLabel = 'Armazón';
@@ -1384,7 +1040,7 @@
                 if (p.tipo === '2') tipoLabel = 'Accesorio';
                 if (p.tipo === '3') tipoLabel = 'Lente de Contacto';
 
-                const stock = calcularStockReal(p.marcaNombre, p.modeloNombre);
+                const stock = calcularStockReal(p.marcaNombre, p.modeloNombre, p.articuloId || p.id);
                 const pCompra = obtenerCostoItem(p);
                 const pVenta = obtenerPrecioVentaItem(p);
                 totalPiezasImpresion += stock;
@@ -1440,7 +1096,7 @@
                 if (p.tipo === '2') tipoLabel = 'Accesorio';
                 if (p.tipo === '3') tipoLabel = 'Lente de Contacto';
 
-                const stock = calcularStockReal(p.marcaNombre, p.modeloNombre);
+                const stock = calcularStockReal(p.marcaNombre, p.modeloNombre, p.articuloId || p.id);
                 const pCompra = obtenerCostoItem(p);
                 const pVenta = obtenerPrecioVentaItem(p);
                 return {

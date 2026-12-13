@@ -1273,87 +1273,28 @@
             return raw.includes('efectivo');
         }
 
-        function obtenerMedicamentosActivosSucursal(sucId = sucursalActiva?.id) {
-            const catalogo = JSON.parse(localStorage.getItem(KEY_MEDS) || '[]');
-            const estadosPorSuc = JSON.parse(localStorage.getItem(KEY_ESTADO_SUC) || '{}');
-            const mapaSuc = (estadosPorSuc && estadosPorSuc[sucId]) || {};
-            if (!Array.isArray(catalogo)) return [];
-            return catalogo.filter(med => {
-                if (!med) return false;
-                if (typeof mapaSuc[med.id] === 'boolean') return mapaSuc[med.id];
-                return true;
-            });
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, { credentials: 'same-origin', ...options,
+                headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || ('Error HTTP ' + response.status));
+            return body;
         }
-
-        function tieneAccesoGlobalSucursales(userObj) {
-            if (!userObj) return false;
-            const u = String(userObj.user || '').trim().toLowerCase();
-            const r = String(userObj.role || '').trim().toLowerCase();
-            const s = String(userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || '').trim().toUpperCase();
-            return u === 'admin' || r.includes('administrador') || s === 'TODAS' || s === 'ALL' || userObj.accesoGlobalSucursales === true;
+        function obtenerMedicamentosActivosSucursal(){return medicamentosDB.filter(item=>item.activo!==false);}
+        function tieneAccesoGlobalSucursales(userObj){return Boolean(userObj?.accesoGlobalSucursales);}
+        function esAdminPrincipalSistema(userObj){return String(userObj?.user||'').trim().toLowerCase()==='admin';}
+        function obtenerModulosPermitidosUsuario(userObj){return Array.isArray(userObj?.modulos)?userObj.modulos.filter(m=>MODULOS_SISTEMA.includes(m)):[];}
+        function obtenerSucursalAsignadaUsuario(userObj,sucursales){
+            const id=userObj?.sucursalId||userObj?.sucursal_id||userObj?.sucursal;
+            if(!id||['ALL','TODAS'].includes(String(id).toUpperCase()))return null;
+            return sucursales.find(s=>String(s.id).toLowerCase()===String(id).toLowerCase())||null;
         }
-
-        function esAdminPrincipalSistema(userObj) {
-            if (!userObj) return false;
-            return String(userObj.user || '').trim().toLowerCase() === 'admin';
+        function obtenerSucursales(){return sucursalesDB;}
+        let currentUser=null,sucursalesDB=[],sucursalActiva=null;
+        function obtenerSucursalActiva(userObj=currentUser){
+            if(userObj&&!tieneAccesoGlobalSucursales(userObj))return obtenerSucursalAsignadaUsuario(userObj,sucursalesDB)||sucursalesDB[0]||null;
+            return sucursalesDB.find(s=>String(s.id)===String(sucursalActiva?.id))||sucursalesDB[0]||null;
         }
-
-        function obtenerModulosPermitidosUsuario(userObj) {
-            if (!userObj) return [];
-            if (esAdminPrincipalSistema(userObj)) {
-                return [...MODULOS_SISTEMA];
-            }
-            const modulosUsuario = Array.isArray(userObj.modulos) ? userObj.modulos : [];
-            return modulosUsuario.filter(m => MODULOS_SISTEMA.includes(m));
-        }
-
-        function obtenerSucursalAsignadaUsuario(userObj, sucursales) {
-            if (!userObj) return null;
-            const rawId = userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || userObj.sucursalNombre || '';
-            if (!rawId || ['TODAS', 'ALL'].includes(String(rawId).trim().toUpperCase())) {
-                return null;
-            }
-            return sucursales.find(s =>
-                String(s.id).toLowerCase() === String(rawId).toLowerCase() ||
-                String(s.nombre || '').toLowerCase() === String(rawId).toLowerCase()
-            ) || null;
-        }
-
-        function obtenerSucursales() {
-            let saved = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-            if (!Array.isArray(saved) || saved.length === 0) {
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(SUCURSALES_DEFAULT));
-                return [...SUCURSALES_DEFAULT];
-            }
-            if (!saved.some(s => s.id === TALLER_MATRIZ.id)) {
-                saved.unshift({ ...SUCURSALES_DEFAULT[0] });
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(saved));
-            }
-            return saved;
-        }
-
-        let defaultAdmin = { user: 'Admin', pass: 'Alex150515', role: 'Administrador', modulos: [...MODULOS_SISTEMA] };
-        let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-        let usersDB = (storedUsers && storedUsers.length > 0) ? storedUsers : [defaultAdmin];
-        let currentUser = null;
-
-        function obtenerSucursalActiva(userObj = currentUser) {
-            const sucursales = obtenerSucursales();
-            if (userObj && !tieneAccesoGlobalSucursales(userObj)) {
-                const asignada = obtenerSucursalAsignadaUsuario(userObj, sucursales);
-                if (asignada) {
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    return asignada;
-                }
-            }
-            const savedId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa');
-            const found = sucursales.find(s => s.id === savedId);
-            return found || sucursales[0] || { ...SUCURSALES_DEFAULT[0] };
-        }
-
-        let sucursalesDB = obtenerSucursales();
-        let sucursalActiva = obtenerSucursalActiva(null);
 
         function esSucursalMatrizActiva(ventaObj = null) {
             const sucId = ventaObj?.sucursalId || sucursalActiva?.id || TALLER_MATRIZ.id;
@@ -1361,39 +1302,11 @@
         }
 
         function obtenerEstadoTallerMatrizParaVenta(ventaObj) {
-            const notaNorm = normalizarFolioRutaVenta(ventaObj?.nota || ventaObj?.folio);
-            const sucId = String(ventaObj?.sucursalId || TALLER_MATRIZ.id).trim().toUpperCase();
-            const ordenesTaller = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
-
-            const ordenMatch = ordenesTaller.find(o => {
-                if (!o) return false;
-                const oClave = o.claveUnicaNota || `${String(o.sucursalId || TALLER_MATRIZ.id).trim().toUpperCase()}::${normalizarFolioRutaVenta(o.nota || o.folio)}`;
-                return oClave === `${sucId}::${notaNorm}` || (normalizarFolioRutaVenta(o.nota || o.folio) === notaNorm && (!o.sucursalId || String(o.sucursalId).trim().toUpperCase() === sucId));
-            }) || null;
-
-            const estadoRaw = String(ordenMatch?.estadoTaller || ordenMatch?.estado || ventaObj?.estadoTaller || '').trim();
-            const estadoLower = estadoRaw.toLowerCase();
-
-            const terminadoEnTaller =
-                ventaObj?.tallerTerminado === true ||
-                ordenMatch?.tallerTerminado === true ||
-                [
-                    'terminado', 'terminado en matriz', 'listo para entrega',
-                    'listo en sucursal', 'recibido en sucursal', 'terminado en sucursal',
-                    'pendiente de entrega', 'entregado'
-                ].includes(estadoLower);
-
-            if (estadoRaw === 'Entregado' || Boolean(ventaObj?.flujoTallerCompletado)) {
-                return { terminado: true, estadoTexto: 'Entregado', etiquetaMatriz: 'Taller: Terminado · Entregado' };
-            }
-            if (terminadoEnTaller) {
-                return { terminado: true, estadoTexto: estadoRaw || 'Terminado', etiquetaMatriz: 'Taller: Terminado' };
-            }
-            return {
-                terminado: false,
-                estadoTexto: estadoRaw || 'Pendiente en Taller',
-                etiquetaMatriz: estadoRaw ? `Taller: ${estadoRaw} (No terminado)` : 'Taller: Pendiente / No terminado'
-            };
+            const estado=String(ventaObj?.estadoTaller||'').trim();
+            const done=Boolean(ventaObj?.flujoTallerCompletado)||['Terminado','Terminado en Matriz','Listo para entrega','Listo en sucursal','Recibido en sucursal','Terminado en sucursal','Pendiente de entrega','Entregado'].includes(estado);
+            if(estado==='Entregado'||ventaObj?.flujoTallerCompletado)return {terminado:true,estadoTexto:'Entregado',etiquetaMatriz:'Taller: Terminado · Entregado'};
+            if(done)return {terminado:true,estadoTexto:estado||'Terminado',etiquetaMatriz:'Taller: Terminado'};
+            return {terminado:false,estadoTexto:estado||'Pendiente en Taller',etiquetaMatriz:estado?'Taller: '+estado+' (No terminado)':'Taller: Pendiente / No terminado'};
         }
 
         function perteneceASucursalActiva(item) {
@@ -1409,15 +1322,11 @@
 
         let sidebarTimer = null;
 
-        let productosDB = JSON.parse(localStorage.getItem('opti_betesda_history')) || [];
-        let micasDB = JSON.parse(localStorage.getItem('opti_betesda_micas')) || [];
-        let medicamentosDB = JSON.parse(localStorage.getItem(KEY_MEDS)) || [];
-        let existenciasDB = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || JSON.parse(localStorage.getItem('opti_betesda_inventario')) || [];
-        let ventasRealizadasDB = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
-        let cierresCajaDB = JSON.parse(localStorage.getItem(KEY_CIERRES_CAJA)) || [];
-        let gastosDiariosDB = JSON.parse(localStorage.getItem(KEY_GASTOS_DIARIOS)) || [];
-        let retirosGeneralesDB = JSON.parse(localStorage.getItem(KEY_RETIROS_GENERALES)) || [];
-        let ciclosRetirosDB = JSON.parse(localStorage.getItem(KEY_CICLO_RETIROS_EFECTIVO)) || {};
+        let productosDB=[],micasDB=[],medicamentosDB=[],serviciosDB=[],existenciasDB=[],ventasRealizadasDB=[];
+        let cierresCajaDB = [];
+        let gastosDiariosDB = [];
+        let retirosGeneralesDB = [];
+        let ciclosRetirosDB = {};
 
         let carrito = [];
         let descuentoGlobalPorcentaje = 0;
@@ -1429,24 +1338,12 @@
         let cierreCalculadoTemporal = null;
         let notaEntregandoTemporal = null;
         let notaRectificandoDevolucionTemporal = null;
+        let ultimoDiaOperativoObservado = null;
 
-        window.onload = function() {
-            let adminFound = usersDB.find(u => esAdminPrincipalSistema(u));
-            if (adminFound) {
-                const modulosActuales = Array.isArray(adminFound.modulos) ? adminFound.modulos : [];
-                const faltantes = MODULOS_SISTEMA.filter(m => !modulosActuales.includes(m));
-                if (faltantes.length > 0) {
-                    adminFound.modulos = [...modulosActuales, ...faltantes];
-                    localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-                }
-            }
-            checkSession();
-            renderSelectorSucursal();
-            aplicarInterfazSucursal();
-            actualizarDisplayNota();
+        window.onload = async function() {
+            await checkSession();
             setCamposActivos(false);
             inicializarFechaHoy();
-            ejecutarControlAutomaticoCierreYCambioDia();
             renderVentasDiarias();
             setInterval(ejecutarControlAutomaticoCierreYCambioDia, 15000);
         };
@@ -1550,74 +1447,38 @@
             );
         }
 
-        function registrarCierreAutomaticoSistemaSiFalta(fechaStr) {
+        async function registrarCierreAutomaticoSistemaSiFalta(fechaStr) {
             const sucursales = obtenerSucursales();
             let huboCambios = false;
-
-            sucursales.forEach(suc => {
+            for (const suc of sucursales) {
                 if (!yaExisteCierreSistemaParaFechaYSucursal(fechaStr, suc.id)) {
-                    const cierreAuto = construirObjetoCierre(
-                        fechaStr,
-                        '23:59',
-                        'Registro por Sistema',
-                        'SISTEMA',
-                        suc
-                    );
-                    cierresCajaDB.unshift(cierreAuto);
-                    huboCambios = true;
+                    try {
+                        const result = await apiRequest('/api/cash/closures', { method: 'POST', body: JSON.stringify({
+                            sucursalId: suc.id, tipoRegistro: 'SISTEMA', fechaOperacion: fechaStr
+                        }) });
+                        if (result.cierre) { cierresCajaDB.unshift(result.cierre); huboCambios = true; }
+                    } catch (error) { console.error('No se pudo registrar el cierre automático:', error.message); }
                 }
-            });
-
-            if (huboCambios) {
-                localStorage.setItem(KEY_CIERRES_CAJA, JSON.stringify(cierresCajaDB));
             }
             return huboCambios;
         }
 
-        function ejecutarControlAutomaticoCierreYCambioDia() {
+        async function ejecutarControlAutomaticoCierreYCambioDia() {
             const ahora = new Date();
             const hoyStr = obtenerFechaLocalISO(ahora);
             const horaActual = obtenerHoraActualHHMM(ahora);
-            const ultimoDiaGuardado = localStorage.getItem(KEY_ULTIMO_DIA_OPERACION);
+            const diaAnterior = ultimoDiaOperativoObservado || [...new Set([
+                ...ventasRealizadasDB.map(venta => venta.fecha),
+                ...gastosDiariosDB.map(gasto => gasto.fecha)
+            ].filter(fecha => fecha && fecha < hoyStr))].sort().at(-1);
+            ultimoDiaOperativoObservado = hoyStr;
+            let huboCierre = false;
+            if (diaAnterior && diaAnterior < hoyStr) huboCierre = await registrarCierreAutomaticoSistemaSiFalta(diaAnterior) || huboCierre;
+            if (horaActual >= '23:59') huboCierre = await registrarCierreAutomaticoSistemaSiFalta(hoyStr) || huboCierre;
 
-            let huboCambioDia = false;
-            let huboCierreAutoHoy = false;
-
-            if (ultimoDiaGuardado && ultimoDiaGuardado < hoyStr) {
-                registrarCierreAutomaticoSistemaSiFalta(ultimoDiaGuardado);
-                huboCambioDia = true;
-            }
-
-            const fechasAnteriores = new Set();
-            gastosDiariosDB.forEach(g => {
-                if (g && g.fecha && g.fecha < hoyStr) fechasAnteriores.add(g.fecha);
-            });
-            ventasRealizadasDB.forEach(v => {
-                if (v && v.fecha && v.fecha < hoyStr) fechasAnteriores.add(v.fecha);
-            });
-
-            fechasAnteriores.forEach(fechaAnt => {
-                if (registrarCierreAutomaticoSistemaSiFalta(fechaAnt)) {
-                    huboCambioDia = true;
-                }
-            });
-
-            if (horaActual >= '23:59') {
-                if (registrarCierreAutomaticoSistemaSiFalta(hoyStr)) {
-                    huboCierreAutoHoy = true;
-                }
-            }
-
-            const gastosRestantesHoy = gastosDiariosDB.filter(g => g && g.fecha === hoyStr);
-            if (gastosRestantesHoy.length !== gastosDiariosDB.length) {
-                gastosDiariosDB = gastosRestantesHoy;
-                localStorage.setItem(KEY_GASTOS_DIARIOS, JSON.stringify(gastosDiariosDB));
-                huboCambioDia = true;
-            }
-
-            localStorage.setItem(KEY_ULTIMO_DIA_OPERACION, hoyStr);
-
-            if (huboCambioDia || huboCierreAutoHoy) {
+            if (huboCierre) {
+                try { await cargarDatosVentasDesdeAPI(); }
+                catch (error) { console.error('No se pudieron actualizar los datos de caja:', error.message); }
                 inicializarFechaHoy();
                 renderVentasDiarias();
                 if (!document.getElementById('modalControlGastos')?.classList.contains('hidden')) {
@@ -1689,7 +1550,7 @@
             }
         }
 
-        function cambiarSucursalActiva(nuevaId) {
+        async function cambiarSucursalActiva(nuevaId) {
             if (currentUser && !tieneAccesoGlobalSucursales(currentUser)) {
                 renderSelectorSucursal();
                 aplicarInterfazSucursal();
@@ -1700,8 +1561,7 @@
             const found = sucursalesDB.find(s => s.id === nuevaId);
             if (!found) return;
             sucursalActiva = found;
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
+            await cargarDatosVentasDesdeAPI();
 
             carrito = [];
             descuentoGlobalPorcentaje = 0;
@@ -1766,55 +1626,55 @@
             sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('inline-block', 'opacity-100'); el.classList.add('hidden', 'opacity-0'); });
         }
 
-        function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    usersDB = freshUsers;
-                    const synced = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (synced) {
-                        currentUser = { ...currentUser, ...synced };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                    }
-                }
+        async function cargarDatosVentasDesdeAPI() {
+            if (!sucursalActiva?.id) return;
+            const branch = encodeURIComponent(sucursalActiva.id);
+            const [catalog, sales, stock, cash] = await Promise.all([
+                apiRequest(`/api/sales/catalog?sucursalId=${branch}`),
+                apiRequest(`/api/sales?sucursalId=${branch}`),
+                apiRequest(`/api/inventory/stock?sucursalId=${branch}`),
+                apiRequest(`/api/cash?sucursalId=${branch}`)
+            ]);
+            productosDB = catalog.productos || [];
+            micasDB = catalog.micas || [];
+            medicamentosDB = catalog.medicamentos || [];
+            serviciosDB = catalog.servicios || [];
+            ventasRealizadasDB = sales.ventas || [];
+            existenciasDB = stock.existencias || [];
+            cierresCajaDB = cash.cierres || [];
+            gastosDiariosDB = cash.gastos || [];
+            retirosGeneralesDB = cash.retiros || [];
+            numeroNotaActual = obtenerSiguienteNotaSucursal();
+            actualizarDisplayNota();
+        }
 
+        async function checkSession() {
+            try {
+                const result = await apiRequest('/api/auth/me');
+                currentUser = result.user;
+                sucursalesDB = currentUser.sucursales || [];
                 const currentPage = window.location.pathname.split('/').pop() || 'ventas.html';
                 const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-                currentUser.modulos = [...permitidos];
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-
                 if (!permitidos.includes(currentPage)) {
-                    if (permitidos.length > 0) {
-                        window.location.href = permitidos[0];
-                    } else {
-                        logout();
-                        showToast("Tu usuario no tiene módulos asignados.", "error");
-                    }
+                    if (permitidos.length) window.location.href = permitidos[0];
+                    else { await logout(); showToast('Tu usuario no tiene módulos asignados.', 'error'); }
                     return;
                 }
-
                 sucursalActiva = obtenerSucursalActiva(currentUser);
+                if (!sucursalActiva) throw new Error('El usuario no tiene una sucursal activa asignada.');
+                await cargarDatosVentasDesdeAPI();
                 renderSelectorSucursal();
                 aplicarInterfazSucursal();
-                numeroNotaActual = obtenerSiguienteNotaSucursal();
-                actualizarDisplayNota();
-
                 document.getElementById('loginScreen').classList.add('hidden');
                 document.getElementById('appContainer').classList.remove('hidden');
                 if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
                 if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
-                
-                aplicarPermisosMenu();
-                startSidebarTimer();
-                ejecutarControlAutomaticoCierreYCambioDia();
-                renderVentasDiarias();
-            } else {
+                aplicarPermisosMenu(); startSidebarTimer(); renderVentasDiarias();
+            } catch (error) {
                 currentUser = null;
-                sucursalActiva = obtenerSucursalActiva(null);
                 document.getElementById('loginScreen').classList.remove('hidden');
                 document.getElementById('appContainer').classList.add('hidden');
+                if (!String(error.message).includes('Inicia sesión')) showToast(error.message, 'error');
             }
         }
 
@@ -1827,29 +1687,20 @@
             });
         }
 
-        function handleLogin() {
-            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-            if (Array.isArray(freshUsers) && freshUsers.length > 0) usersDB = freshUsers;
+        async function handleLogin() {
             const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-            
-            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
-                found = { ...defaultAdmin };
-            }
-
-            if (found) {
-                const modulosValidados = obtenerModulosPermitidosUsuario(found);
-                currentUser = { ...found, modulos: modulosValidados };
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                checkSession();
-                showToast("Bienvenido", "success");
-            } else { showToast("Usuario o contraseña incorrectos", "error"); }
+            const p = document.getElementById('loginPass').value;
+            try {
+                const result = await apiRequest('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: u, password: p }) });
+                currentUser = result.user; sucursalesDB = currentUser.sucursales || [];
+                sucursalActiva = obtenerSucursalActiva(currentUser);
+                await checkSession();
+                showToast('Bienvenido', 'success');
+            } catch (error) { showToast(error.message || 'Usuario o contraseña incorrectos', 'error'); }
         }
 
-        function logout() {
-            sessionStorage.removeItem('opti_betesda_session');
-            sessionStorage.removeItem('opti_betesda_sucursal_activa');
+        async function logout() {
+            try { await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (_) {}
             currentUser = null;
             checkSession();
         }
@@ -1916,7 +1767,7 @@
             let totalExistencia = 0;
             existenciasDB.forEach(item => {
                 if (!perteneceASucursalActiva(item)) return;
-                const matchId = productoId && item.id && String(item.id) === String(productoId);
+                const matchId = productoId && (item.articuloId || item.id) && String(item.articuloId || item.id) === String(productoId);
                 const matchDatos = marca && modelo && (item.marca || '').toLowerCase() === marca.toLowerCase() && (item.modelo || '').toLowerCase() === modelo.toLowerCase();
                 if (matchId || matchDatos) {
                     totalExistencia += (parseInt(item.cantidad) || 0);
@@ -1941,22 +1792,7 @@
         }
 
         function getBrandAndModelCodes(tipoNum, marcaStr, modeloStr) {
-            let database = JSON.parse(localStorage.getItem('opti_betesda_db')) || { "1": [], "2": [], "3": [] };
-            let modelosMap = JSON.parse(localStorage.getItem('opti_betesda_modelos')) || {};
-            let codeM = '01';
-            let codeMod = '01';
-            if (!marcaStr) return { codeM: '00', codeMod: '00' };
-            marcaStr = marcaStr.trim();
-            const listMarcas = database[tipoNum] || [];
-            let foundMarca = listMarcas.find(m => m.nombre.trim().toLowerCase() === marcaStr.toLowerCase());
-            codeM = foundMarca ? foundMarca.id : String(listMarcas.length + 1).padStart(2, '0');
-            if (!modeloStr) return { codeM, codeMod: '00' };
-            modeloStr = modeloStr.trim();
-            const key = `${tipoNum}_${codeM}`;
-            const listModelos = modelosMap[key] || [];
-            let foundModelo = listModelos.find(m => m.nombre.trim().toLowerCase() === modeloStr.toLowerCase());
-            codeMod = foundModelo ? foundModelo.subNum : String(listModelos.length + 1).padStart(2, '0');
-            return { codeM, codeMod };
+            return { codeM: '00', codeMod: '00' };
         }
 
         function obtenerSkuDeExistencia(item) {
@@ -1968,8 +1804,7 @@
             const { codeM, codeMod } = getBrandAndModelCodes(tipoNum, item.marca, item.modelo);
             const digitsLote = getExtractedLoteDigits(item.lote);
             const dateCode = formatDateCode(item.fecha);
-            const qtyCode = String(Math.abs(item.cantidad) || 1).padStart(2, '0');
-            return `${tipoNum}${codeM}${codeMod}${digitsLote}${dateCode}${qtyCode}`;
+            return item.sku || `${tipoNum}${codeM}${codeMod}${digitsLote}${dateCode}`;
         }
 
         function buscarProductos(query) {
@@ -1978,8 +1813,6 @@
                 dropdown.classList.add('hidden');
                 return;
             }
-            let serviciosDB = JSON.parse(localStorage.getItem('opti_betesda_servicios')) || [];
-            medicamentosDB = JSON.parse(localStorage.getItem(KEY_MEDS)) || [];
             const medicamentosActivos = obtenerMedicamentosActivosSucursal(sucursalActiva.id);
             const q = query.toLowerCase().trim();
             const armazonesEnCarrito = carrito.filter(item => item.tipoArmazonVenta || item.rawProducto);
@@ -2010,7 +1843,7 @@
                     let prodMatch = productosDB.find(p => (p.marcaNombre || '').toLowerCase() === exMarca && (p.modeloNombre || '').toLowerCase() === exModelo);
                     let precioVenta = prodMatch ? (parseFloat(prodMatch.precioVenta || prodMatch.precioLinea) || 0) : (parseFloat(ex.costo) * 1.5 || 0);
                     let itemRes = {
-                        tipo: 'ARMAZON_UNICO', id: ex.id || Date.now(), sku: skuCalculado,
+                        tipo: 'ARMAZON_UNICO', id: ex.articuloId, articuloId: ex.articuloId, sku: skuCalculado,
                         nombre: `${ex.marca || 'S/M'} - ${ex.modelo || 'S/M'}`,
                         detalles: `Stock: ${stockActual} pzs`, existencia: stockActual, precio: precioVenta,
                         tipoArmazonVenta: 'Armazón de Línea', rawProducto: prodMatch || ex
@@ -2181,7 +2014,9 @@
 
         function seleccionarArmazonUnico(res) {
             productoSeleccionadoTemporal = {
-                id: res.id, tipo: 'PRODUCTO', nombre: `${res.nombre}`, precio: res.precio,
+                id: res.articuloId || res.rawProducto?.articuloId || res.rawProducto?.id || res.id,
+                articuloId: res.articuloId || res.rawProducto?.articuloId || res.rawProducto?.id || res.id,
+                tipo: 'PRODUCTO', nombre: `${res.nombre}`, precio: res.precio,
                 tipoArmazonVenta: res.tipoArmazonVenta || 'Armazón de Línea', rawProducto: res.rawProducto
             };
             document.getElementById('busquedaInput').value = `${res.nombre} - $${res.precio.toFixed(2)}`;
@@ -2624,154 +2459,46 @@
                 : 'En espera de envío a Matriz';
         }
 
-        function sincronizarOrdenTallerMatriz(ventaObj) {
-            const tieneMicaVenta = (ventaObj.items || []).some(item => item.tipo === 'MICA' || item.rx) || Boolean(ventaObj.requiereFlujoTaller);
-            if (!tieneMicaVenta) return;
-            let ordenesTaller = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
-            const sucId = ventaObj.sucursalId || TALLER_MATRIZ.id;
-            const notaNorm = normalizarFolioRutaVenta(ventaObj.nota);
-            const claveUnica = `${sucId}::${notaNorm}`;
-            const idx = ordenesTaller.findIndex(o => {
-                if (!o) return false;
-                const oClave = o.claveUnicaNota || `${o.sucursalId || TALLER_MATRIZ.id}::${normalizarFolioRutaVenta(o.nota || o.folio)}`;
-                return o.id === claveUnica || oClave === claveUnica;
-            });
-            if (ventaObj.cancelada) {
-                if (idx >= 0) {
-                    ordenesTaller[idx] = { ...ordenesTaller[idx], estado: 'Cancelado', estadoTaller: 'Cancelado', tallerTerminado: false };
-                    localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTaller));
-                }
-                return;
-            }
-            const estadoActualTaller = ventaObj.estadoTaller || (idx >= 0 ? (ordenesTaller[idx].estadoTaller || ordenesTaller[idx].estado) : obtenerEstadoTallerInicialVenta(sucId, true));
-            const esTerminadaEnTaller = Boolean(ventaObj.tallerTerminado) || [
-                'Terminado', 'Terminado en Matriz', 'En espera de envío', 'Listo para retorno',
-                'En Ruta de Retorno', 'Listo para Entrega', 'Listo en Sucursal', 'Recibido en Sucursal',
-                'Terminado en Sucursal', 'Pendiente de entrega', 'Entregado'
-            ].includes(estadoActualTaller);
-            const registroBase = {
-                id: claveUnica, claveUnicaNota: claveUnica, nota: ventaObj.nota, folio: ventaObj.nota,
-                sucursalId: sucId, sucursalNombre: ventaObj.sucursalNombre || sucursalActiva.nombre,
-                tallerSucursalId: TALLER_MATRIZ.id, tallerSucursalNombre: TALLER_MATRIZ.nombre,
-                fecha: ventaObj.fecha, hora: ventaObj.hora, fechaEntrega: ventaObj.fechaEntrega,
-                paciente: ventaObj.paciente, telefono: ventaObj.telefono, vendedor: ventaObj.vendedor,
-                estado: estadoActualTaller, estadoTaller: estadoActualTaller, tallerTerminado: esTerminadaEnTaller,
-                enviadoATallerRuta: Boolean(ventaObj.enviadoATallerRuta),
-                recibidoEnMatriz: Boolean(ventaObj.recibidoEnMatriz) || sucId === TALLER_MATRIZ.id,
-                retornadoASucursal: Boolean(ventaObj.retornadoASucursal) || sucId === TALLER_MATRIZ.id,
-                total: ventaObj.total, saldoPendiente: ventaObj.saldoPendiente,
-                items: (ventaObj.items || []).map(i => ({ ...i }))
-            };
-            if (idx >= 0) ordenesTaller[idx] = { ...ordenesTaller[idx], ...registroBase };
-            else ordenesTaller.unshift(registroBase);
-            localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTaller));
-        }
-
-        function ejecutarCobroVentaFinal(metodoPago, fechaEntrega, tipoCobro, montoCobradoAhora, saldoPendiente) {
-            const notaNum = document.getElementById('lblNotaNumero').textContent;
-            const fechaStr = obtenerFechaLocalISO();
-            const horaStr = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
-            const pNombre = document.getElementById('pacienteNombre').value.trim() || 'Público General';
-            const pEdad = document.getElementById('pacienteEdad').value.trim() || 'N/A';
-            const pTel = document.getElementById('pacienteTelefono').value.trim() || 'N/A';
-            const pDir = document.getElementById('pacienteDireccion').value.trim() || 'N/A';
-            const vendedorActivo = currentUser ? currentUser.user : 'Admin';
-            const subtotalArticulos = calcularSubtotalArticulosCarrito();
-            const pctGlobal = normalizarPorcentajeVenta(descuentoGlobalPorcentaje);
-            const montoDescGlobal = Math.round((subtotalArticulos * (pctGlobal / 100)) * 100) / 100;
-            const totalFinalVenta = calcularTotalCarritoConDescuentos();
-
-            carrito.forEach(item => {
-                if (item.tipo === 'PRODUCTO' && item.rawProducto) {
-                    let prod = item.rawProducto;
-                    let existenciaEncontrada = existenciasDB.find(ex => {
-                        if (!perteneceASucursalActiva(ex)) return false;
-                        const matchId = prod.id && ex.id && String(ex.id) === String(prod.id);
-                        const matchDatos = (ex.marca || '').toLowerCase() === (prod.marcaNombre || '').toLowerCase() && 
-                                           (ex.modelo || '').toLowerCase() === (prod.modeloNombre || '').toLowerCase();
-                        return (matchId || matchDatos) && ex.lote !== 'VENTA';
-                    });
-                    if (existenciaEncontrada) {
-                        existenciaEncontrada.cantidad = (parseInt(existenciaEncontrada.cantidad) || 0) - Math.abs(parseInt(item.cantidad) || 1);
-                    }
-                }
-            });
-
-            const tieneMicaVenta = carrito.some(item => item.tipo === 'MICA' || item.rx);
-            const esVentaDirecta = !tieneMicaVenta && esVentaDirectaSinTrabajo(carrito);
-            const esEntregaAutomatica = esVentaDirecta && (parseFloat(saldoPendiente) || 0) <= 0;
-            const esMatriz = sucursalActiva.id === TALLER_MATRIZ.id;
-            const estadoTallerInicial = obtenerEstadoTallerInicialVenta(sucursalActiva.id, tieneMicaVenta, esEntregaAutomatica);
-            const estadoRutaInicial = tieneMicaVenta
-                ? (esMatriz ? 'En Matriz' : 'En espera de envío a Matriz')
-                : 'No aplica';
-
-            const itemsSnapshot = carrito.map(it => ({
-                ...it,
-                rx: it.rx ? { tipoArmazon: it.rx.tipoArmazon, od: { ...it.rx.od }, oi: { ...it.rx.oi } } : null
+        async function ejecutarCobroVentaFinal(metodoPago, fechaEntrega, tipoCobro, montoCobradoAhora, saldoPendiente) {
+            const items = carrito.map(item => ({
+                articuloId: item.articuloId || item.id,
+                tipo: item.tipo === 'ARMAZON_UNICO' ? 'PRODUCTO' : item.tipo,
+                nombre: item.nombre,
+                cantidad: Number(item.cantidad) || 1,
+                precio: Number(item.precio) || 0,
+                descuentoPorcentaje: normalizarPorcentajeVenta(item.descuentoPorcentaje || 0),
+                modalidadInicial: item.modalidadInicial || item.modalidad || 'linea',
+                tipoArmazonVenta: item.tipoArmazonVenta || '',
+                presentacion: item.presentacion || '',
+                rx: item.rx ? { tipoArmazon: item.rx.tipoArmazon, od: { ...item.rx.od }, oi: { ...item.rx.oi } } : null
             }));
-
-            const nuevaVentaRealizada = {
-                nota: notaNum, sucursalId: sucursalActiva.id, sucursalNombre: sucursalActiva.nombre,
-                tallerSucursalId: tieneMicaVenta ? TALLER_MATRIZ.id : null,
-                tallerSucursalNombre: tieneMicaVenta ? TALLER_MATRIZ.nombre : null,
-                fecha: fechaStr, hora: horaStr,
-                fechaEntrega: esEntregaAutomatica && (!fechaEntrega || fechaEntrega === 'No aplica') ? fechaStr : fechaEntrega,
-                paciente: pNombre, edad: pEdad, telefono: pTel, direccion: pDir, vendedor: vendedorActivo,
-                metodoPago: metodoPago, tipoCobro: tipoCobro, montoCobradoAhora: montoCobradoAhora,
-                saldoPendiente: saldoPendiente, subtotalArticulos: subtotalArticulos,
-                descuentoGlobalPorcentaje: pctGlobal, montoDescuentoGlobal: montoDescGlobal,
-                total: totalFinalVenta, estadoTaller: estadoTallerInicial, estadoRuta: estadoRutaInicial,
-                tallerTerminado: esEntregaAutomatica, requiereFlujoTaller: tieneMicaVenta,
-                flujoTallerCompletado: esEntregaAutomatica, entregaAutomaticaDirecta: esEntregaAutomatica,
-                enviadoATallerRuta: false, recibidoEnMatriz: tieneMicaVenta ? esMatriz : false,
-                retornadoASucursal: tieneMicaVenta ? esMatriz : false,
-                historialAbonos: [{ fecha: fechaStr, hora: horaStr, monto: montoCobradoAhora, metodo: metodoPago, notaAbono: 'Primer Pago / Anticipo' }],
-                items: itemsSnapshot
+            const payload = {
+                sucursalId: sucursalActiva.id,
+                paciente: {
+                    nombre: document.getElementById('pacienteNombre').value.trim() || 'Público General',
+                    edad: document.getElementById('pacienteEdad').value.trim(),
+                    telefono: document.getElementById('pacienteTelefono').value.trim(),
+                    direccion: document.getElementById('pacienteDireccion').value.trim()
+                },
+                descuentoGlobalPorcentaje: normalizarPorcentajeVenta(descuentoGlobalPorcentaje),
+                metodoPago, montoCobradoAhora, fechaEntrega: fechaEntrega === 'No aplica' ? '' : fechaEntrega, items
             };
-
-            ventasRealizadasDB.unshift(nuevaVentaRealizada);
-            localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
-            localStorage.setItem('opti_betesda_existencias', JSON.stringify(existenciasDB));
-            sincronizarOrdenTallerMatriz(nuevaVentaRealizada);
-
-            const ventasMedActuales = JSON.parse(localStorage.getItem(KEY_VENTAS_MEDS) || '[]');
-            const nuevosRegistrosMed = itemsSnapshot
-                .filter(item => item.tipo === 'MEDICAMENTO')
-                .map((item, idx) => {
-                    const descPct = normalizarPorcentajeVenta(item.descuentoPorcentaje || 0);
-                    const precioBase = parseFloat(item.precio) || 0;
-                    const unitFinal = Math.round((precioBase * (1 - descPct / 100)) * 100) / 100;
-                    const cant = Math.abs(parseInt(item.cantidad, 10) || 1);
-                    const subtotalItem = Math.round((unitFinal * cant) * 100) / 100;
-                    const catalogoActual = JSON.parse(localStorage.getItem(KEY_MEDS) || '[]');
-                    const matchCatalogo = Array.isArray(catalogoActual) ? catalogoActual.find(m => String(m.id) === String(item.id)) : null;
-                    return {
-                        id: `VMED-${notaNum}-${fechaStr}-${Date.now()}-${idx}`,
-                        fecha: fechaStr, hora: horaStr, sucursalId: sucursalActiva.id, sucursalNombre: sucursalActiva.nombre,
-                        folio: notaNum, medicamentoId: item.id,
-                        nombre: matchCatalogo?.nombre || item.rawMedicamento?.nombre || item.nombre,
-                        presentacion: matchCatalogo?.presentacion || item.rawMedicamento?.presentacion || item.presentacion || 'N/A',
-                        cantidad: cant, precioVenta: unitFinal, subtotal: subtotalItem, cancelada: false
-                    };
-                });
-
-            if (nuevosRegistrosMed.length > 0) {
-                localStorage.setItem(KEY_VENTAS_MEDS, JSON.stringify([...nuevosRegistrosMed, ...ventasMedActuales]));
+            try {
+                const result = await apiRequest('/api/sales', { method: 'POST', body: JSON.stringify(payload) });
+                const nuevaVentaRealizada = result.venta;
+                ventasRealizadasDB.unshift(nuevaVentaRealizada);
+                await cargarDatosVentasDesdeAPI();
+                generarImpresionTicket(nuevaVentaRealizada);
+                renderVentasDiarias();
+                showToast('¡Venta registrada correctamente!', 'success');
+                carrito = []; descuentoGlobalPorcentaje = 0;
+                const descGlobalEl = document.getElementById('descuentoGlobalInput');
+                if (descGlobalEl) descGlobalEl.value = '0';
+                renderCarrito(); setCamposActivos(false); actualizarDisplayNota();
+            } catch (error) {
+                showToast(error.message || 'No se pudo registrar la venta.', 'error');
+                document.getElementById('modalPago').classList.remove('hidden');
             }
-
-            generarImpresionTicket(nuevaVentaRealizada);
-            renderVentasDiarias();
-            showToast("¡Venta registrada correctamente!", "success");
-
-            numeroNotaActual = obtenerSiguienteNotaSucursal();
-            carrito = [];
-            descuentoGlobalPorcentaje = 0;
-            const descGlobalEl = document.getElementById('descuentoGlobalInput');
-            if (descGlobalEl) descGlobalEl.value = '0';
-            renderCarrito();
-            setCamposActivos(false);
-            actualizarDisplayNota();
         }
 
         function obtenerGastosDelDiaSucursal(fechaObjetivo) {
@@ -3037,7 +2764,7 @@
             setTimeout(() => { window.print(); }, 200);
         }
 
-        function registrarRetiroGeneralAcumulado() {
+        async function registrarRetiroGeneralAcumulado() {
             ejecutarControlAutomaticoCierreYCambioDia();
             const montoRaw = parseFloat(document.getElementById('inputRetiroMonto').value);
             const realizadoPor = document.getElementById('inputRetiroRealizadoPor').value.trim();
@@ -3062,49 +2789,15 @@
             }
 
             const montoRedondeado = Math.round(montoRaw * 100) / 100;
-            const resumen = calcularAcumuladoEfectivoVentasDiariasSucursal(sucursalActiva);
 
-            if (Math.round(montoRedondeado * 100) > Math.round(resumen.disponible * 100)) {
-                showToast(
-                    `El retiro ($${montoRedondeado.toFixed(2)}) supera el efectivo disponible para retiro ($${resumen.disponible.toFixed(2)}).`,
-                    "error"
-                );
-                return;
-            }
-
-            const ahora = new Date();
-            const fechaStr = obtenerFechaLocalISO(ahora);
-            const horaStr = obtenerHoraActualHHMM(ahora);
-            const retirosSuc = obtenerRetirosSucursal(sucursalActiva);
-            const consecutivo = retirosSuc.length + 1;
-            const acumuladoRestante = Math.max(0, Math.round((resumen.disponible - montoRedondeado) * 100) / 100);
-
-            const nuevoRetiro = {
-                id: `RET-${fechaStr}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-                folio: `RET-${String(consecutivo).padStart(3, '0')}`,
-                metodo: 'Efectivo',
-                sucursalId: sucursalActiva.id,
-                sucursalNombre: sucursalActiva.nombre,
-                fecha: fechaStr,
-                hora: horaStr,
-                monto: montoRedondeado,
-                realizadoPor: realizadoPor,
-                autorizadoPor: autorizadoPor,
-                motivo: motivo,
-                acumuladoAnterior: resumen.disponible,
-                acumuladoRestante: acumuladoRestante,
-                registradoPorUsuario: currentUser ? currentUser.user : 'Admin'
-            };
-
-            retirosGeneralesDB.unshift(nuevoRetiro);
-            localStorage.setItem(KEY_RETIROS_GENERALES, JSON.stringify(retirosGeneralesDB));
-
-            const cicloActual = ciclosRetirosDB[sucursalActiva.id] || { baseAcumulada: resumen.totalAcumuladoEfectivo, retiradoEnCiclo: 0 };
-            ciclosRetirosDB[sucursalActiva.id] = {
-                baseAcumulada: resumen.totalAcumuladoEfectivo,
-                retiradoEnCiclo: Math.round(((parseFloat(cicloActual.retiradoEnCiclo) || 0) + montoRedondeado) * 100) / 100
-            };
-            localStorage.setItem(KEY_CICLO_RETIROS_EFECTIVO, JSON.stringify(ciclosRetirosDB));
+            let nuevoRetiro;
+            try {
+                const response = await apiRequest('/api/cash/withdrawals', { method: 'POST', body: JSON.stringify({
+                    sucursalId: sucursalActiva.id, monto: montoRedondeado, realizadoPor, autorizadoPor, motivo
+                }) });
+                nuevoRetiro = response.retiro;
+                await cargarDatosVentasDesdeAPI();
+            } catch (error) { showToast(error.message, 'error'); return; }
 
             document.getElementById('inputRetiroMonto').value = '';
             document.getElementById('inputRetiroAutorizadoPor').value = '';
@@ -3132,15 +2825,8 @@
         function obtenerRutaActivaDeVenta(notaOrFolio) {
             const target = normalizarFolioRutaVenta(notaOrFolio);
             if (!target) return null;
-            const rutasActuales = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
-            return rutasActuales.find(r => {
-                if (!r) return false;
-                const est = String(r.estatus || '').trim();
-                if (est !== 'En Ruta' && est !== 'Preparando') return false;
-                const foliosRuta = Array.isArray(r.folios) ? r.folios.map(normalizarFolioRutaVenta) : [];
-                const itemsMatch = (r.items || []).some(it => normalizarFolioRutaVenta(it.codigo || it.folio || it.nota) === target);
-                return foliosRuta.includes(target) || itemsMatch;
-            }) || null;
+            const sale = ventasRealizadasDB.find(item => normalizarFolioRutaVenta(item.nota || item.folio) === target);
+            return sale?.rutaActiva ? { estatus: 'En Ruta', folioReferencia: target } : null;
         }
 
         function obtenerEtiquetaEstadoTallerVenta(v, tieneMica) {
@@ -3617,7 +3303,7 @@
             refrescarResumenCierreCajaModal();
         }
 
-        function guardarGastoDiario() {
+        async function guardarGastoDiario() {
             ejecutarControlAutomaticoCierreYCambioDia();
             const concepto = document.getElementById('inputGastoConcepto').value.trim();
             const montoRaw = parseFloat(document.getElementById('inputGastoMonto').value);
@@ -3633,33 +3319,13 @@
             }
 
             const montoRedondeado = Math.round(montoRaw * 100) / 100;
-            const hoyStr = obtenerFechaLocalISO();
-            const resumenHoy = calcularCobrosDelDiaSucursal(hoyStr);
-            const efectivoDisponible = Math.max(0, Math.round((parseFloat(resumenHoy.efectivoEnCaja) || 0) * 100) / 100);
 
-            if (Math.round(montoRedondeado * 100) > Math.round(efectivoDisponible * 100)) {
-                showToast(
-                    `No se puede registrar: el gasto ($${montoRedondeado.toFixed(2)}) supera el efectivo disponible en caja ($${efectivoDisponible.toFixed(2)}).`,
-                    "error"
-                );
-                return;
-            }
-
-            const horaStr = obtenerHoraActualHHMM();
-            const nuevoGasto = {
-                id: `GST-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-                sucursalId: sucursalActiva.id,
-                sucursalNombre: sucursalActiva.nombre,
-                fecha: hoyStr,
-                hora: horaStr,
-                usuario: currentUser ? currentUser.user : 'Admin',
-                concepto: concepto,
-                monto: montoRedondeado,
-                observaciones: observaciones
-            };
-
-            gastosDiariosDB.unshift(nuevoGasto);
-            localStorage.setItem(KEY_GASTOS_DIARIOS, JSON.stringify(gastosDiariosDB));
+            try {
+                await apiRequest('/api/cash/expenses', { method: 'POST', body: JSON.stringify({
+                    sucursalId: sucursalActiva.id, concepto, monto: montoRedondeado, observaciones
+                }) });
+                await cargarDatosVentasDesdeAPI();
+            } catch (error) { showToast(error.message, 'error'); return; }
 
             document.getElementById('inputGastoConcepto').value = '';
             document.getElementById('inputGastoMonto').value = '';
@@ -3670,14 +3336,14 @@
             showToast(`Gasto guardado para cuadre de caja: ${concepto} ($${montoRedondeado.toFixed(2)})`, "success");
         }
 
-        function eliminarGastoDiario(gastoId) {
-            const idx = gastosDiariosDB.findIndex(g => g && g.id === gastoId);
-            if (idx === -1) return;
-            gastosDiariosDB.splice(idx, 1);
-            localStorage.setItem(KEY_GASTOS_DIARIOS, JSON.stringify(gastosDiariosDB));
-            renderListaGastosHoy();
-            refrescarResumenCierreCajaModal();
-            showToast("Gasto eliminado del cuadre del día", "info");
+        async function eliminarGastoDiario(gastoId) {
+            try {
+                await apiRequest(`/api/cash/expenses/${encodeURIComponent(gastoId)}`, { method: 'DELETE' });
+                await cargarDatosVentasDesdeAPI();
+                renderListaGastosHoy();
+                refrescarResumenCierreCajaModal();
+                showToast('Gasto anulado; el historial de caja se conserva.', 'info');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function imprimirTicketCierreObjeto(cierreObj) {
@@ -3754,22 +3420,14 @@
             setTimeout(() => { window.print(); }, 200);
         }
 
-        function ejecutarImpresionCierreCaja() {
+        async function ejecutarImpresionCierreCaja() {
             ejecutarControlAutomaticoCierreYCambioDia();
-            const hoyStr = obtenerFechaLocalISO();
-            const horaActual = obtenerHoraActualHHMM();
-            const usuarioActual = currentUser ? currentUser.user : 'Admin';
-
-            const registroCierre = construirObjetoCierre(
-                hoyStr,
-                horaActual,
-                usuarioActual,
-                'MANUAL',
-                sucursalActiva
-            );
-
-            cierresCajaDB.unshift(registroCierre);
-            localStorage.setItem(KEY_CIERRES_CAJA, JSON.stringify(cierresCajaDB));
+            let registroCierre;
+            try {
+                const response = await apiRequest('/api/cash/closures', { method: 'POST', body: JSON.stringify({ sucursalId: sucursalActiva.id }) });
+                registroCierre = response.cierre;
+                await cargarDatosVentasDesdeAPI();
+            } catch (error) { showToast(error.message, 'error'); return; }
 
             refrescarResumenCierreCajaModal();
             renderHistorialCierresGuardados();
@@ -3905,7 +3563,7 @@
             document.getElementById('btnConfirmarCancelacionFinal').classList.remove('hidden');
         }
 
-        function ejecutarCancelacionNota() {
+        async function ejecutarCancelacionNota() {
             const notaNum = document.getElementById('inputNotaACancelar').value.trim().toUpperCase();
             const motivo = document.getElementById('inputMotivoCancelacion').value.trim();
             if (!motivo) {
@@ -3932,68 +3590,23 @@
                 devolucionBancariaObj = { banco, cuenta, clabe, titular };
             }
 
-            if (!esRectificacionDevolucion) {
-                venta.items.forEach(item => {
-                    if (item.tipo === 'PRODUCTO' && item.rawProducto) {
-                        let prod = item.rawProducto;
-                        let existenciaEncontrada = existenciasDB.find(ex => {
-                            if (!perteneceASucursalActiva(ex)) return false;
-                            const matchId = prod.id && ex.id && String(ex.id) === String(prod.id);
-                            const matchDatos = (ex.marca || '').toLowerCase() === (prod.marcaNombre || '').toLowerCase() && 
-                                               (ex.modelo || '').toLowerCase() === (prod.modeloNombre || '').toLowerCase();
-                            return (matchId || matchDatos) && ex.lote !== 'VENTA';
-                        });
-                        if (existenciaEncontrada) {
-                            existenciaEncontrada.cantidad = (parseInt(existenciaEncontrada.cantidad) || 0) + Math.abs(parseInt(item.cantidad) || 1);
-                        }
-                    }
-                });
-                localStorage.setItem('opti_betesda_existencias', JSON.stringify(existenciasDB));
-            }
-
             const fechaCancelStr = new Date().toLocaleDateString('es-MX', { year: 'numeric', month: '2-digit', day: '2-digit' });
-            venta.cancelada = true;
-            venta.motivoCancelacion = motivo;
-            venta.estadoTaller = 'Cancelado';
-            venta.estadoRuta = 'Cancelado';
-            venta.tallerTerminado = false;
-            if (devolucionBancariaObj) {
-                venta.devolucionBancaria = devolucionBancariaObj;
-            }
-            if (!esRectificacionDevolucion) {
-                venta.fechaCancelacion = fechaCancelStr;
-                venta.montoCobradoOriginalAntesCancelacion = venta.montoCobradoAhora !== undefined ? venta.montoCobradoAhora : venta.total;
-                venta.montoCobradoAhora = 0;
-                venta.saldoPendiente = 0;
-            } else {
-                venta.fechaUltimaRectificacionDevolucion = fechaCancelStr;
-                venta.rectificadoPorUsuario = currentUser ? currentUser.user : 'Admin';
-            }
-
-            localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
-            sincronizarOrdenTallerMatriz(venta);
-
-            const ventasMedActuales = JSON.parse(localStorage.getItem(KEY_VENTAS_MEDS) || '[]');
-            if (Array.isArray(ventasMedActuales) && ventasMedActuales.length > 0) {
-                const vendSucId = venta.sucursalId || TALLER_MATRIZ.id;
-                const vendNotaNorm = normalizarFolioRutaVenta(venta.nota);
-                let cambioMed = false;
-                ventasMedActuales.forEach(reg => {
-                    if (!reg) return;
-                    const regSuc = reg.sucursalId || TALLER_MATRIZ.id;
-                    if (regSuc === vendSucId && normalizarFolioRutaVenta(reg.folio) === vendNotaNorm && !reg.cancelada) {
-                        reg.cancelada = true;
-                        reg.motivoCancelacion = motivo;
-                        cambioMed = true;
-                    }
-                });
-                if (cambioMed) localStorage.setItem(KEY_VENTAS_MEDS, JSON.stringify(ventasMedActuales));
-            }
+            try {
+                const endpoint = esRectificacionDevolucion
+                    ? `/api/sales/${encodeURIComponent(venta.id)}/refund-details`
+                    : `/api/sales/${encodeURIComponent(venta.id)}/cancel`;
+                const requestBody = esRectificacionDevolucion
+                    ? { devolucionBancaria: devolucionBancariaObj }
+                    : { motivo, devolucionBancaria: devolucionBancariaObj };
+                await apiRequest(endpoint, { method: esRectificacionDevolucion ? 'PUT' : 'POST', body: JSON.stringify(requestBody) });
+                await cargarDatosVentasDesdeAPI();
+            } catch (error) { showToast(error.message, 'error'); return; }
+            const ventaActualizada = ventasRealizadasDB.find(item => String(item.id) === String(venta.id)) || venta;
 
             cerrarModalCancelarNota();
             renderVentasDiarias();
             if (requiereBanco && devolucionBancariaObj) {
-                generarImpresionFormatoDevolucion(venta, devolucionBancariaObj, motivo, fechaCancelStr);
+                generarImpresionFormatoDevolucion(ventaActualizada, devolucionBancariaObj, motivo, fechaCancelStr);
                 showToast(esRectificacionDevolucion ? `Devolución de la nota ${notaNum} rectificada y formato generado` : `Nota ${notaNum} cancelada y formato de devolución generado`, "success");
             } else {
                 showToast(`Nota ${notaNum} cancelada correctamente`, "success");
@@ -4214,7 +3827,7 @@
             document.getElementById('modalConfirmarEntrega').classList.add('hidden');
         }
 
-        function ejecutarEntregaConfirmadaModal() {
+        async function ejecutarEntregaConfirmadaModal() {
             if (!notaEntregandoTemporal) return;
             const notaId = notaEntregandoTemporal;
             const v = buscarVentaActivaSucursal(notaId);
@@ -4226,14 +3839,15 @@
                 return;
             }
             const fechaEnt = new Date().toLocaleDateString('es-MX', { year: 'numeric', month: '2-digit', day: '2-digit' });
-            v.estadoTaller = 'Entregado';
-            v.tallerTerminado = true;
-            v.flujoTallerCompletado = true;
-            v.fechaEntregaConfirmada = fechaEnt;
-            localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
-            sincronizarOrdenTallerMatriz(v);
+            try {
+                await apiRequest(`/api/sales/${encodeURIComponent(v.id)}/workshop-status`, {
+                    method: 'PUT', body: JSON.stringify({ estado: 'Entregado' })
+                });
+                await cargarDatosVentasDesdeAPI();
+            } catch (error) { showToast(error.message, 'error'); return; }
+            const ventaActualizada = ventasRealizadasDB.find(item => String(item.id) === String(v.id)) || v;
             renderVentasDiarias();
-            generarImpresionTicketEntrega(v, fechaEnt);
+            generarImpresionTicketEntrega(ventaActualizada, fechaEnt);
             showToast("Trabajo marcado como Entregado y ticket de conformidad impreso", "success");
         }
 
@@ -4305,7 +3919,7 @@
             }
         }
 
-        function guardarAbonoRealizado() {
+        async function guardarAbonoRealizado() {
             if (!ventaAbonandoTemporal) return;
             const montoAbono = parseFloat(document.getElementById('inputMontoNuevoAbono').value) || 0;
             if (montoAbono <= 0 || montoAbono > (ventaAbonandoTemporal.saldoPendiente + 0.009)) {
@@ -4322,15 +3936,14 @@
             }
 
             const fechaStr = obtenerFechaLocalISO();
-            const horaStr = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
-            ventaAbonandoTemporal.montoCobradoAhora = (ventaAbonandoTemporal.montoCobradoAhora !== undefined ? ventaAbonandoTemporal.montoCobradoAhora : (ventaAbonandoTemporal.total - ventaAbonandoTemporal.saldoPendiente)) + montoAbono;
-            ventaAbonandoTemporal.saldoPendiente = Math.max(0, Math.round((ventaAbonandoTemporal.saldoPendiente - montoAbono) * 100) / 100);
-            if (!ventaAbonandoTemporal.historialAbonos) ventaAbonandoTemporal.historialAbonos = [];
-            ventaAbonandoTemporal.historialAbonos.push({ fecha: fechaStr, hora: horaStr, monto: montoAbono, metodo: metodo, notaAbono: ventaAbonandoTemporal.saldoPendiente === 0 ? 'Liquidación Total' : 'Abono Parcial' });
-
-            localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventasRealizadasDB));
-            sincronizarOrdenTallerMatriz(ventaAbonandoTemporal);
-            const ventaActualizada = { ...ventaAbonandoTemporal };
+            const horaStr = obtenerHoraActualHHMM();
+            try {
+                await apiRequest(`/api/sales/${encodeURIComponent(ventaAbonandoTemporal.id)}/payments`, {
+                    method: 'POST', body: JSON.stringify({ monto: montoAbono, metodoPago: metodo })
+                });
+                await cargarDatosVentasDesdeAPI();
+            } catch (error) { showToast(error.message, 'error'); return; }
+            const ventaActualizada = ventasRealizadasDB.find(item => String(item.id) === String(ventaAbonandoTemporal.id)) || ventaAbonandoTemporal;
             cerrarModalNuevoAbono();
             renderVentasDiarias();
             generarImpresionTicketAbono(ventaActualizada, montoAbono, metodo, fechaStr, horaStr);

@@ -380,7 +380,6 @@
 
     <script>
         const TALLER_MATRIZ = { id: 'SUC-001', nombre: 'Matriz' };
-        const SUCURSALES_DEFAULT = [{ ...TALLER_MATRIZ }];
         const MODULOS_SISTEMA = ['index.html', 'catalogo_micas.html', 'servicios.html', 'inventario.html', 'etiquetado.html', 'existencias.html', 'entrada_directa.html', 'ventas.html', 'taller.html', 'sucursales.html', 'rutas.html', 'historial.html', 'loggin.html', 'medicamentos.html', 'auditoria_operativa.html'];
 
         function escapeHTML(str) {
@@ -395,10 +394,7 @@
         // Alcance de sucursales (NO otorga automáticamente todos los módulos)
         function tieneAccesoGlobalSucursales(userObj) {
             if (!userObj) return false;
-            const u = String(userObj.user || '').trim().toLowerCase();
-            const r = String(userObj.role || '').trim().toLowerCase();
-            const s = String(userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || '').trim().toUpperCase();
-            return u === 'admin' || userObj.accesoGlobalSucursales === true || s === 'TODAS' || s === 'ALL' || r.includes('administrador general');
+            return userObj.accesoGlobalSucursales === true;
         }
 
         // Solo el usuario principal 'Admin' tiene bypass total de módulos
@@ -415,36 +411,6 @@
                     : [...MODULOS_SISTEMA];
             }
             return Array.isArray(userObj.modulos) ? [...userObj.modulos] : [];
-        }
-
-        function obtenerSucursalesEliminadas() {
-            const raw = JSON.parse(localStorage.getItem('opti_betesda_sucursales_eliminadas'));
-            if (!Array.isArray(raw)) return new Set();
-            return new Set(raw.map(x => String(x || '').trim().toUpperCase()).filter(Boolean));
-        }
-
-        function obtenerSucursales() {
-            const eliminadas = obtenerSucursalesEliminadas();
-            let saved = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-            if (!Array.isArray(saved) || saved.length === 0) {
-                const inicial = [{ ...TALLER_MATRIZ }];
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(inicial));
-                return inicial;
-            }
-            const filtradas = saved.filter(s => {
-                if (!s) return false;
-                const idUpper = String(s.id || '').trim().toUpperCase();
-                const claveUpper = String(s.clave || '').trim().toUpperCase();
-                if (idUpper === TALLER_MATRIZ.id) return true;
-                return !eliminadas.has(idUpper) && (!claveUpper || !eliminadas.has(claveUpper));
-            });
-            if (!filtradas.some(s => s.id === TALLER_MATRIZ.id)) {
-                filtradas.unshift({ ...TALLER_MATRIZ });
-            }
-            if (filtradas.length !== saved.length) {
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(filtradas));
-            }
-            return filtradas;
         }
 
         function obtenerSucursalAsignadaUsuario(userObj, sucursales) {
@@ -477,59 +443,48 @@
         }
 
         function obtenerSucursalActiva(userObj = currentUser) {
-            const sucursales = obtenerSucursales();
+            const sucursales = sucursalesDB;
             if (userObj && !tieneAccesoGlobalSucursales(userObj)) {
                 const asignada = obtenerSucursalAsignadaUsuario(userObj, sucursales);
-                if (asignada) {
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    return asignada;
-                }
+                if (asignada) return asignada;
             }
-            const savedId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa');
-            const found = sucursales.find(s => s.id === savedId);
-            const elegida = found || sucursales[0] || { ...TALLER_MATRIZ };
-            sessionStorage.setItem('opti_betesda_sucursal_activa', elegida.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', elegida.id);
-            return elegida;
+            if (sucursalActiva && sucursales.some(s => String(s.id) === String(sucursalActiva.id))) return sucursalActiva;
+            sucursalActiva = sucursales[0] || { ...TALLER_MATRIZ };
+            return sucursalActiva;
         }
 
-        let sucursalesDB = obtenerSucursales();
+        let sucursalesDB = [];
         let currentUser = null;
-        let sucursalActiva = obtenerSucursalActiva(null);
+        let sucursalActiva = null;
 
-        let defaultAdmin = { user: 'Admin', pass: 'Alex150515', role: 'Administrador General', accesoGlobalSucursales: true, modulos: [...MODULOS_SISTEMA] };
-        let usersDB = JSON.parse(localStorage.getItem('opti_betesda_users')) || [defaultAdmin];
-        let database = JSON.parse(localStorage.getItem('opti_betesda_db')) || { "1": [{ id: "01", nombre: "Lacoste" }], "2": [{ id: "01", nombre: "Estuches" }], "3": [{ id: "01", nombre: "Acuvue" }] };
-        let modelosMap = JSON.parse(localStorage.getItem('opti_betesda_modelos')) || {};
-        let history = JSON.parse(localStorage.getItem('opti_betesda_history')) || [];
+        let database = { '1': [], '2': [], '3': [] };
+        let modelosMap = {};
+        let history = [];
         let selectedMarcaId = "", selectedMarcaNombre = "", selectedModeloSub = "";
         let editingRecordId = null;
         let sidebarTimer = null;
 
-        window.onload = function() {
-            let adminFound = usersDB.find(u => u.user === 'Admin');
-            if (adminFound) {
-                const modulosActuales = Array.isArray(adminFound.modulos) ? adminFound.modulos : [];
-                let actualizado = false;
-                MODULOS_SISTEMA.forEach(m => {
-                    if (!modulosActuales.includes(m)) {
-                        modulosActuales.push(m);
-                        actualizado = true;
-                    }
-                });
-                if (actualizado) {
-                    adminFound.modulos = modulosActuales;
-                    localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-                }
-            }
-            checkSession();
-            renderSelectorSucursal();
-            aplicarInterfazSucursal();
-        };
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, { credentials: 'same-origin', ...options, headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || `Error HTTP ${response.status}`);
+            return body;
+        }
+
+        window.addEventListener('load', checkSession);
+
+        async function cargarProductos() {
+            if (!sucursalActiva) return;
+            const query = new URLSearchParams({ sucursalId: sucursalActiva.id });
+            const data = await apiRequest(`/api/products?${query}`);
+            database = data.marcas || { '1': [], '2': [], '3': [] };
+            modelosMap = data.modelos || {};
+            history = data.productos || [];
+            updateDatalists();
+            renderHistory();
+        }
 
         function aplicarRestriccionSucursalUsuario() {
-            sucursalesDB = obtenerSucursales();
             const sel = document.getElementById('selectSucursalActiva');
             const lockedBadge = document.getElementById('sucursalLockedBadge');
             const puedeCambiar = !currentUser || tieneAccesoGlobalSucursales(currentUser);
@@ -538,8 +493,6 @@
                 const asignada = obtenerSucursalAsignadaUsuario(currentUser, sucursalesDB);
                 if (asignada) {
                     sucursalActiva = asignada;
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
                 }
             } else {
                 sucursalActiva = obtenerSucursalActiva(currentUser);
@@ -598,9 +551,8 @@
                 return;
             }
             sucursalActiva = found;
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
             aplicarInterfazSucursal();
+            cargarProductos().catch(error => showToast(error.message, 'error'));
             showToast(`Sucursal activa: ${sucursalActiva.nombre}`, "info");
         }
 
@@ -628,51 +580,33 @@
             texts.forEach(el => { el.classList.remove('inline-block', 'opacity-100'); el.classList.add('hidden', 'opacity-0'); });
         }
 
-        function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    usersDB = freshUsers;
-                    const syncedUser = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (syncedUser) {
-                        currentUser = { ...currentUser, ...syncedUser };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                    }
-                }
-
+        async function checkSession() {
+            try {
+                const { user } = await apiRequest('/api/auth/me');
+                currentUser = user;
+                sucursalesDB = Array.isArray(user.sucursales) ? user.sucursales : [];
+                sucursalActiva = obtenerSucursalActiva(user);
                 const currentPage = window.location.pathname.split('/').pop() || 'index.html';
-                const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-
-                if (!esAdminPrincipalSistema(currentUser) && !permitidos.includes(currentPage)) {
-                    if (permitidos.length > 0) {
-                        window.location.href = permitidos[0];
-                    } else {
-                        logout();
-                        showToast("Tu usuario no tiene módulos asignados.", "error");
-                    }
+                const permitidos = obtenerModulosPermitidosUsuario(user);
+                if (!esAdminPrincipalSistema(user) && !permitidos.includes(currentPage)) {
+                    if (permitidos.length) window.location.href = permitidos[0];
+                    else await logout();
                     return;
                 }
-
                 renderSelectorSucursal();
                 aplicarInterfazSucursal();
-
                 document.getElementById('loginScreen').classList.add('hidden');
                 document.getElementById('appContainer').classList.remove('hidden');
-                if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
-                if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
-                
+                document.getElementById('navUserName').textContent = user.user;
+                document.getElementById('navUserRole').textContent = user.role || 'Operador';
                 aplicarPermisosMenu();
                 startSidebarTimer();
-                updateDatalists();
-                renderHistory();
-            } else {
+                await cargarProductos();
+            } catch (error) {
                 currentUser = null;
-                renderSelectorSucursal();
-                aplicarInterfazSucursal();
                 document.getElementById('loginScreen').classList.remove('hidden');
                 document.getElementById('appContainer').classList.add('hidden');
+                if (!error.message.includes('Inicia sesión') && !error.message.includes('401')) showToast(error.message, 'error');
             }
         }
 
@@ -691,30 +625,24 @@
             });
         }
 
-        function handleLogin() {
-            usersDB = JSON.parse(localStorage.getItem('opti_betesda_users')) || [defaultAdmin];
-            const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-            
-            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
-                found = { ...defaultAdmin };
-            }
-
-            if (found) {
-                currentUser = { ...found };
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                document.getElementById('loginScreen').classList.add('hidden');
-                checkSession();
-                showToast("Bienvenido", "success");
-            } else { 
-                showToast("Usuario o contraseña incorrectos", "error"); 
-            }
+        async function handleLogin() {
+            try {
+                await apiRequest('/api/auth/login', { method: 'POST', body: JSON.stringify({
+                    username: document.getElementById('loginUser').value.trim(),
+                    password: document.getElementById('loginPass').value
+                }) });
+                await checkSession();
+                showToast('Bienvenido', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
-        function logout() { 
-            sessionStorage.removeItem('opti_betesda_session'); 
-            location.reload(); 
+        async function logout() {
+            try { await apiRequest('/api/auth/logout', { method: 'POST' }); }
+            finally {
+                currentUser = null;
+                document.getElementById('loginScreen').classList.remove('hidden');
+                document.getElementById('appContainer').classList.add('hidden');
+            }
         }
 
         function getSelectedTipo() { return String(document.querySelector('input[name="tipoProducto"]:checked')?.value || '1'); }
@@ -829,7 +757,7 @@
             return { tipo, marcaId: selectedMarcaId || '00', marcaNombre, modeloSub, modeloNombre, fullSKU };
         }
 
-        function generateCode() {
+        async function generateCode() {
             const c = getCurrentSKUComponents();
             const tipo = getSelectedTipo();
             const tipoLenteVal = tipo === '3' ? document.getElementById('selectTipoLente').value : '';
@@ -860,66 +788,20 @@
             );
             if (isDuplicate) { showToast("El producto ya existe con esa misma línea", "error"); return; }
             
-            if(!database[tipo]) database[tipo] = [];
-            const currentList = database[tipo];
-            let existingMarca = currentList.find(m => m.nombre.toLowerCase() === c.marcaNombre.toLowerCase());
-            let finalMarcaId = c.marcaId;
-            if(!existingMarca) {
-                finalMarcaId = String(currentList.length + 1).padStart(2, '0');
-                database[tipo].push({ id: finalMarcaId, nombre: c.marcaNombre });
-            }
-            const key = `${tipo}_${finalMarcaId}`;
-            if(!modelosMap[key]) modelosMap[key] = [];
-            if(!modelosMap[key].some(m => m.nombre.toLowerCase() === c.modeloNombre.toLowerCase())) {
-                modelosMap[key].push({ subNum: c.modeloSub, nombre: c.modeloNombre });
-            }
-
-            if (editingRecordId) {
-                const recordIndex = history.findIndex(x => x.id === editingRecordId);
-                if (recordIndex !== -1) {
-                    history[recordIndex].sku = c.fullSKU;
-                    history[recordIndex].tipo = c.tipo;
-                    history[recordIndex].tipoLente = tipoLenteVal;
-                    history[recordIndex].lineaArmazon = lineaArmazonVal;
-                    history[recordIndex].marcaId = finalMarcaId;
-                    history[recordIndex].marcaNombre = c.marcaNombre;
-                    history[recordIndex].modeloId = c.modeloSub;
-                    history[recordIndex].modeloNombre = c.modeloNombre;
-                    history[recordIndex].precioCompra = precioCompra;
-                    history[recordIndex].precioVenta = precioVenta;
-                    history[recordIndex].sucursalId = sucursalActiva.id;
-                    history[recordIndex].sucursalNombre = sucursalActiva.nombre;
-                }
-                showToast("Producto actualizado correctamente", "success");
-            } else {
-                const fechaActual = new Date().toLocaleDateString('es-MX');
-                history.unshift({
-                    id: Date.now().toString(), 
-                    sku: c.fullSKU, 
-                    tipo: c.tipo, 
-                    tipoLente: tipoLenteVal, 
-                    lineaArmazon: lineaArmazonVal,
-                    marcaId: finalMarcaId, 
-                    marcaNombre: c.marcaNombre,
-                    modeloId: c.modeloSub, 
-                    modeloNombre: c.modeloNombre, 
-                    precioCompra: precioCompra,
-                    precioVenta: precioVenta,
-                    fechaRegistro: fechaActual,
-                    sucursalId: sucursalActiva.id,
-                    sucursalNombre: sucursalActiva.nombre,
-                    pausado: false
+            const wasEditing = Boolean(editingRecordId);
+            const payload = {
+                tipo, marcaNombre: c.marcaNombre, modeloNombre: c.modeloNombre,
+                tipoLente: tipoLenteVal, lineaArmazon: lineaArmazonVal,
+                precioCompra, precioVenta, sucursalId: sucursalActiva.id
+            };
+            try {
+                await apiRequest(wasEditing ? `/api/products/${encodeURIComponent(editingRecordId)}` : '/api/products', {
+                    method: wasEditing ? 'PUT' : 'POST', body: JSON.stringify(payload)
                 });
-                showToast("Producto registrado exitosamente", "success");
-            }
-
-            localStorage.setItem('opti_betesda_db', JSON.stringify(database));
-            localStorage.setItem('opti_betesda_modelos', JSON.stringify(modelosMap));
-            localStorage.setItem('opti_betesda_history', JSON.stringify(history));
-            
-            resetForm();
-            renderHistory();
-            updateDatalists();
+                resetForm();
+                await cargarProductos();
+                showToast(wasEditing ? 'Producto actualizado correctamente' : 'Producto registrado exitosamente', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function descargarPlantilla(tipo) {
@@ -961,7 +843,7 @@
             if (!file) return;
 
             const reader = new FileReader();
-            reader.onload = function(evt) {
+            reader.onload = async function(evt) {
                 try {
                     const data = new Uint8Array(evt.target.result);
                     const workbook = XLSX.read(data, { type: 'array' });
@@ -977,7 +859,7 @@
                     let nuevosCount = 0;
                     let omitidosCount = 0;
 
-                    rows.forEach(row => {
+                    for (const row of rows) {
                         const marcaNombre = String(
                             row.Marca || row.marca || 
                             row['Lente/marca'] || row['Lente/Marca'] || row['Lente / Marca'] || ''
@@ -1039,34 +921,21 @@
                                 const generatedSKU = `${tipo}${finalMarcaId}${finalModeloSub}`;
                                 const fechaActual = new Date().toLocaleDateString('es-MX');
 
-                                history.unshift({
-                                    id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
-                                    sku: generatedSKU,
-                                    tipo: tipo,
-                                    tipoLente: tipoLenteVal,
-                                    lineaArmazon: lineaArmazon,
-                                    marcaId: finalMarcaId,
-                                    marcaNombre: marcaNombre,
-                                    modeloId: finalModeloSub,
-                                    modeloNombre: modeloNombre,
-                                    precioCompra: precioCompra,
-                                    precioVenta: precioVenta,
-                                    fechaRegistro: fechaActual,
-                                    sucursalId: sucursalActiva.id,
-                                    sucursalNombre: sucursalActiva.nombre,
-                                    pausado: false
-                                });
-                                nuevosCount++;
+                                try {
+                                    await apiRequest('/api/products', { method: 'POST', body: JSON.stringify({
+                                        tipo, marcaNombre, modeloNombre, tipoLente: tipoLenteVal,
+                                        lineaArmazon, precioCompra, precioVenta, sucursalId: sucursalActiva.id
+                                    }) });
+                                    nuevosCount++;
+                                } catch (error) {
+                                    if (error.message.includes('ya está registrado') || error.message.includes('ya existe')) omitidosCount++;
+                                    else throw error;
+                                }
                             }
                         }
-                    });
-
-                    localStorage.setItem('opti_betesda_db', JSON.stringify(database));
-                    localStorage.setItem('opti_betesda_modelos', JSON.stringify(modelosMap));
-                    localStorage.setItem('opti_betesda_history', JSON.stringify(history));
+                    }
                     
-                    renderHistory();
-                    updateDatalists();
+                    await cargarProductos();
                     
                     let nombreSeccion = "Armazones";
                     if(tipoForzado === '2') nombreSeccion = "Accesorios";
@@ -1138,19 +1007,17 @@
             showToast("Edición cancelada", "info");
         }
 
-        function togglePauseRecord(id) {
+        async function togglePauseRecord(id) {
             const record = history.find(x => x.id === id);
             if (!record) return;
-
-            record.pausado = !record.pausado;
-            localStorage.setItem('opti_betesda_history', JSON.stringify(history));
-            renderHistory();
-
-            if (record.pausado) {
-                showToast("Producto pausado (oculto de búsquedas)", "info");
-            } else {
-                showToast("Producto reactivado", "success");
-            }
+            const activo = Boolean(record.pausado);
+            try {
+                await apiRequest(`/api/products/${encodeURIComponent(id)}/status`, {
+                    method: 'PATCH', body: JSON.stringify({ sucursalId: record.sucursalId, activo })
+                });
+                await cargarProductos();
+                showToast(activo ? 'Producto reactivado' : 'Producto pausado (oculto de búsquedas)', activo ? 'success' : 'info');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function filtrarRegistrosHistorial() {
@@ -1238,12 +1105,19 @@
 
         function filterHistory() { renderHistory(); }
 
-        function deleteRecord(id) {
+        async function deleteRecord(id) {
+            const record = history.find(x => x.id === id);
+            if (!record) return;
             if (editingRecordId === id) cancelEditing();
-            history = history.filter(x => x.id !== id);
-            localStorage.setItem('opti_betesda_history', JSON.stringify(history));
-            renderHistory();
-            showToast("Registro eliminado", "info");
+            try {
+                const result = await apiRequest(`/api/products/${encodeURIComponent(id)}`, {
+                    method: 'DELETE', body: JSON.stringify({ sucursalId: record.sucursalId })
+                });
+                await cargarProductos();
+                showToast(result.deactivated
+                    ? 'Producto inactivado por tener movimientos relacionados'
+                    : result.deleted ? 'Producto eliminado' : 'Producto quitado de la sucursal', result.deactivated ? 'success' : 'info');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function printRegisterReport() {
@@ -1293,18 +1167,31 @@
             const f = e.target.files[0];
             if(!f) return;
             const r = new FileReader();
-            r.onload = function(evt) {
+            r.onload = async function(evt) {
                 try {
                     const p = JSON.parse(evt.target.result);
                     if(p.database && p.history) {
+                        let importados = 0;
+                        let omitidos = 0;
+                        for (const item of p.history) {
+                            try {
+                                await apiRequest('/api/products', { method: 'POST', body: JSON.stringify({
+                                    tipo: String(item.tipo), marcaNombre: item.marcaNombre,
+                                    modeloNombre: item.modeloNombre, tipoLente: item.tipoLente,
+                                    lineaArmazon: item.lineaArmazon, precioCompra: item.precioCompra,
+                                    precioVenta: item.precioVenta, sucursalId: sucursalActiva.id
+                                }) });
+                                importados++;
+                            } catch (error) {
+                                if (error.message.includes('ya está registrado') || error.message.includes('ya existe')) omitidos++;
+                                else throw error;
+                            }
+                        }
                         resetForm();
-                        database = p.database; modelosMap = p.modelosMap || {}; history = p.history;
-                        localStorage.setItem('opti_betesda_db', JSON.stringify(database));
-                        localStorage.setItem('opti_betesda_modelos', JSON.stringify(modelosMap));
-                        localStorage.setItem('opti_betesda_history', JSON.stringify(history));
-                        updateDatalists(); renderHistory(); showToast("Datos importados", "success");
+                        await cargarProductos();
+                        showToast(`Datos importados: ${importados} productos nuevos; ${omitidos} duplicados omitidos`, 'success');
                     }
-                } catch(err) { showToast("Error al importar", "error"); }
+                } catch(err) { showToast(err.message || 'Error al importar', 'error'); }
             };
             r.readAsText(f);
             e.target.value = '';

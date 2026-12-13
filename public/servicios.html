@@ -216,7 +216,7 @@
                                 <p class="text-[10px] text-slate-500 font-medium">Servicios disponibles en <span id="lblDescSucursalServicios" class="font-bold">Matriz</span> · Taller central en Matriz.</p>
                             </div>
                             <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                                <select id="filtroAmbitoSucursal" onchange="renderServicios()" class="bg-white border-2 border-betesda-lightgreen text-xs rounded-2xl px-2.5 py-1.5 font-bold text-betesda-darkgreen">
+                                <select id="filtroAmbitoSucursal" onchange="cargarServicios()" class="bg-white border-2 border-betesda-lightgreen text-xs rounded-2xl px-2.5 py-1.5 font-bold text-betesda-darkgreen">
                                     <option value="ACTIVA">Sucursal Activa</option>
                                     <option value="TODAS">Todas las Sucursales</option>
                                 </select>
@@ -260,7 +260,8 @@
 
     <script>
         const TALLER_MATRIZ = { id: 'SUC-001', nombre: 'Matriz' };
-        const SUCURSALES_DEFAULT = [{ ...TALLER_MATRIZ }];
+        let sucursalesDB = [];
+        let sucursalActiva = null;
 
         function escapeHTML(str) {
             return String(str ?? '')
@@ -277,7 +278,7 @@
             const u = String(userObj.user || '').trim().toLowerCase();
             const r = String(userObj.role || '').trim().toLowerCase();
             const s = String(userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || '').trim().toUpperCase();
-            return u === 'admin' || r.includes('administrador') || s === 'TODAS' || s === 'ALL' || userObj.accesoGlobalSucursales === true;
+            return userObj.accesoGlobalSucursales === true;
         }
 
         // Solo el usuario principal 'Admin' tiene bypass total de módulos
@@ -308,52 +309,15 @@
             ) || null;
         }
 
-        function obtenerSucursalesEliminadas() {
-            const raw = JSON.parse(localStorage.getItem('opti_betesda_sucursales_eliminadas'));
-            if (!Array.isArray(raw)) return new Set();
-            return new Set(raw.map(x => String(x || '').trim().toUpperCase()).filter(Boolean));
-        }
-
-        function obtenerSucursales() {
-            const eliminadas = obtenerSucursalesEliminadas();
-            let saved = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-            if (!Array.isArray(saved) || saved.length === 0) {
-                const inicial = [{ ...TALLER_MATRIZ }];
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(inicial));
-                return inicial;
-            }
-            const filtradas = saved.filter(s => {
-                if (!s) return false;
-                const idUpper = String(s.id || '').trim().toUpperCase();
-                const claveUpper = String(s.clave || '').trim().toUpperCase();
-                if (idUpper === TALLER_MATRIZ.id) return true;
-                return !eliminadas.has(idUpper) && (!claveUpper || !eliminadas.has(claveUpper));
-            });
-            if (!filtradas.some(s => s.id === TALLER_MATRIZ.id)) {
-                filtradas.unshift({ ...TALLER_MATRIZ });
-            }
-            if (filtradas.length !== saved.length) {
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(filtradas));
-            }
-            return filtradas;
-        }
-
         function obtenerSucursalActiva(userObj = currentUser) {
-            const sucursales = obtenerSucursales();
+            const sucursales = sucursalesDB;
             if (userObj && !tieneAccesoGlobalSucursales(userObj)) {
                 const asignada = obtenerSucursalAsignadaUsuario(userObj, sucursales);
-                if (asignada) {
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    return asignada;
-                }
+                if (asignada) return asignada;
             }
-            const savedId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa');
-            const found = sucursales.find(s => s.id === savedId);
-            const elegida = found || sucursales[0] || { ...TALLER_MATRIZ };
-            sessionStorage.setItem('opti_betesda_sucursal_activa', elegida.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', elegida.id);
-            return elegida;
+            if (sucursalActiva && sucursales.some(s => String(s.id) === String(sucursalActiva.id))) return sucursalActiva;
+            sucursalActiva = sucursales[0] || { ...TALLER_MATRIZ };
+            return sucursalActiva;
         }
 
         const MODULOS_SISTEMA = [
@@ -374,33 +338,22 @@
             'auditoria_operativa.html'
         ];
 
-        let defaultAdmin = { user: 'Admin', pass: 'Alex150515', role: 'Administrador', modulos: [...MODULOS_SISTEMA] };
-        let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-        let usersDB = (storedUsers && storedUsers.length > 0) ? storedUsers : [defaultAdmin];
         let currentUser = null;
-        let sucursalesDB = obtenerSucursales();
-        let sucursalActiva = obtenerSucursalActiva(null);
-        let serviciosDB = JSON.parse(localStorage.getItem('opti_betesda_servicios')) || [];
+        let serviciosDB = [];
         let editingId = null;
+        let editingBranchId = null;
         let sidebarTimer = null;
 
-        window.onload = function() {
-            let adminFound = usersDB.find(u => u.user === 'Admin');
-            if (adminFound) {
-                const modulosActuales = Array.isArray(adminFound.modulos) ? adminFound.modulos : [];
-                const faltantes = MODULOS_SISTEMA.filter(m => !modulosActuales.includes(m));
-                if (faltantes.length > 0) {
-                    adminFound.modulos = [...modulosActuales, ...faltantes];
-                    localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-                }
-            }
-            checkSession();
-            renderSelectorSucursal();
-            aplicarInterfazSucursal();
-        };
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, { credentials: 'same-origin', ...options, headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || `Error HTTP ${response.status}`);
+            return body;
+        }
+
+        window.addEventListener('load', checkSession);
 
         function renderSelectorSucursal() {
-            sucursalesDB = obtenerSucursales();
             const sel = document.getElementById('selectSucursalActiva');
             const badge = document.getElementById('sucursalLockedBadge');
             if (!sel) return;
@@ -432,6 +385,7 @@
         }
 
         function aplicarInterfazSucursal() {
+            if (!sucursalActiva) return;
             if (document.getElementById('headerSucursalNombre')) {
                 document.getElementById('headerSucursalNombre').textContent = sucursalActiva.nombre;
             }
@@ -451,18 +405,16 @@
             if (currentUser && !tieneAccesoGlobalSucursales(currentUser)) {
                 renderSelectorSucursal();
                 aplicarInterfazSucursal();
-                renderServicios();
+                cargarServicios();
                 showToast("Tu usuario tiene sucursal asignada; no puedes cambiar de sucursal.", "error");
                 return;
             }
             const found = sucursalesDB.find(s => s.id === nuevaId);
             if (!found) return;
             sucursalActiva = found;
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
             resetForm();
             aplicarInterfazSucursal();
-            renderServicios();
+            cargarServicios();
             showToast(`Sucursal activa: ${sucursalActiva.nombre}`, "info");
         }
 
@@ -488,50 +440,35 @@
             sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('inline-block', 'opacity-100'); el.classList.add('hidden', 'opacity-0'); });
         }
 
-        function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    usersDB = freshUsers;
-                    const synced = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (synced) {
-                        currentUser = { ...currentUser, ...synced };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                    }
-                }
-                
+        async function checkSession() {
+            try {
+                const { user } = await apiRequest('/api/auth/me');
+                currentUser = user;
+                sucursalesDB = Array.isArray(user.sucursales) ? user.sucursales : [];
+                sucursalActiva = obtenerSucursalActiva(user);
+                const allBranchesOption = document.querySelector('#filtroAmbitoSucursal option[value="TODAS"]');
+                if (allBranchesOption) allBranchesOption.hidden = !user.accesoGlobalSucursales;
                 const currentPage = window.location.pathname.split('/').pop() || 'servicios.html';
-                const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-
-                if (!esAdminPrincipalSistema(currentUser) && !permitidos.includes(currentPage) && currentPage !== 'servicios_2.html') {
-                    if (permitidos.length > 0) {
-                        window.location.href = permitidos[0];
-                    } else {
-                        logout();
-                        showToast("Tu usuario no tiene módulos asignados.", "error");
-                    }
+                const permitidos = obtenerModulosPermitidosUsuario(user);
+                if (!esAdminPrincipalSistema(user) && !permitidos.includes(currentPage)) {
+                    if (permitidos.length) window.location.href = permitidos[0];
+                    else await logout();
                     return;
                 }
-
-                sucursalActiva = obtenerSucursalActiva(currentUser);
-                renderSelectorSucursal();
-                aplicarInterfazSucursal();
-
                 document.getElementById('loginScreen').classList.add('hidden');
                 document.getElementById('appContainer').classList.remove('hidden');
-                if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
-                if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
-                
+                document.getElementById('navUserName').textContent = user.user;
+                document.getElementById('navUserRole').textContent = user.role || 'Operador';
                 aplicarPermisosMenu();
                 startSidebarTimer();
-                renderServicios();
-            } else {
+                renderSelectorSucursal();
+                aplicarInterfazSucursal();
+                await cargarServicios();
+            } catch (error) {
                 currentUser = null;
-                sucursalActiva = obtenerSucursalActiva(null);
                 document.getElementById('loginScreen').classList.remove('hidden');
                 document.getElementById('appContainer').classList.add('hidden');
+                if (!error.message.includes('Inicia sesión') && !error.message.includes('401')) showToast(error.message, 'error');
             }
         }
 
@@ -550,26 +487,36 @@
             });
         }
 
-        function handleLogin() {
-            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-            if (Array.isArray(freshUsers) && freshUsers.length > 0) usersDB = freshUsers;
-            const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-            
-            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
-                found = { ...defaultAdmin };
-            }
-
-            if (found) {
-                currentUser = { ...found };
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                checkSession();
-                showToast("Bienvenido", "success");
-            } else { showToast("Usuario o contraseña incorrectos", "error"); }
+        async function handleLogin() {
+            try {
+                await apiRequest('/api/auth/login', { method: 'POST', body: JSON.stringify({
+                    username: document.getElementById('loginUser').value.trim(),
+                    password: document.getElementById('loginPass').value
+                }) });
+                await checkSession();
+                showToast('Bienvenido', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
-        function logout() { sessionStorage.removeItem('opti_betesda_session'); checkSession(); }
+        async function logout() {
+            try { await apiRequest('/api/auth/logout', { method: 'POST' }); }
+            finally {
+                currentUser = null;
+                document.getElementById('loginScreen').classList.remove('hidden');
+                document.getElementById('appContainer').classList.add('hidden');
+            }
+        }
+
+        async function cargarServicios() {
+            if (!sucursalActiva) return;
+            const scope = document.getElementById('filtroAmbitoSucursal')?.value || 'ACTIVA';
+            const query = new URLSearchParams({ sucursalId: sucursalActiva.id, ambito: scope });
+            try {
+                const { servicios } = await apiRequest(`/api/services?${query}`);
+                serviciosDB = servicios || [];
+                renderServicios();
+            } catch (error) { showToast(error.message, 'error'); }
+        }
 
         function generateCodigoServicio() {
             const now = new Date();
@@ -601,21 +548,7 @@
             return candidato;
         }
 
-        function registrarAuditoriaServicio(detalle) {
-            const auditoria = JSON.parse(localStorage.getItem('opti_betesda_auditoria')) || [];
-            auditoria.push({
-                fecha: new Date().toLocaleString('es-MX'),
-                usuario: currentUser ? currentUser.user : 'Admin',
-                modulo: 'Gestión de Servicios',
-                sucursalId: sucursalActiva.id,
-                sucursalNombre: sucursalActiva.nombre,
-                accion: detalle
-            });
-            localStorage.setItem('opti_betesda_auditoria', JSON.stringify(auditoria));
-        }
-
-        function saveServicio() {
-            serviciosDB = JSON.parse(localStorage.getItem('opti_betesda_servicios')) || [];
+        async function saveServicio() {
             const nombre = document.getElementById('nombreServicio').value.trim();
             const precio = parseFloat(document.getElementById('precioServicio').value) || 0;
             const descripcion = document.getElementById('descServicio').value.trim();
@@ -629,42 +562,21 @@
                 return;
             }
 
-            if (editingId) {
-                const item = serviciosDB.find(x => x.id === editingId);
-                if (item) {
-                    item.nombre = nombre;
-                    item.precio = precio;
-                    item.descripcion = descripcion;
-                    item.sucursalId = item.sucursalId || sucursalActiva.id;
-                    item.sucursalNombre = item.sucursalNombre || sucursalActiva.nombre;
-                    item.tallerCentral = TALLER_MATRIZ.id;
-                    registrarAuditoriaServicio(`Editó servicio "${nombre}" (${item.codigo || item.id}) - Tarifa $${precio.toFixed(2)}`);
-                }
-                showToast("Servicio actualizado con éxito", "success");
-            } else {
-                const codigo = generateCodigoServicio();
-                serviciosDB.push({
-                    id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                    codigo,
-                    nombre,
-                    precio,
-                    descripcion,
-                    sucursalId: sucursalActiva.id,
-                    sucursalNombre: sucursalActiva.nombre,
-                    tallerCentral: TALLER_MATRIZ.id
+            const wasEditing = Boolean(editingId);
+            const sucursalId = wasEditing ? editingBranchId : sucursalActiva.id;
+            const payload = { nombre, precio, descripcion, sucursalId };
+            try {
+                await apiRequest(wasEditing ? `/api/services/${encodeURIComponent(editingId)}` : '/api/services', {
+                    method: wasEditing ? 'PUT' : 'POST', body: JSON.stringify(payload)
                 });
-                registrarAuditoriaServicio(`Registró servicio "${nombre}" (${codigo}) en ${sucursalActiva.nombre} - Tarifa $${precio.toFixed(2)}`);
-                showToast(`Servicio registrado en ${sucursalActiva.nombre}`, "success");
-            }
-
-            localStorage.setItem('opti_betesda_servicios', JSON.stringify(serviciosDB));
-            resetForm();
-            renderServicios();
+                resetForm();
+                await cargarServicios();
+                showToast(wasEditing ? 'Servicio actualizado con éxito' : `Servicio registrado en ${sucursalActiva.nombre}`, 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function renderServicios() {
-            sucursalesDB = obtenerSucursales();
-            serviciosDB = JSON.parse(localStorage.getItem('opti_betesda_servicios')) || [];
+            if (!sucursalActiva) return;
             aplicarInterfazSucursal();
             const tbody = document.getElementById('serviciosTableBody');
             if (!tbody) return;
@@ -713,7 +625,7 @@
                         <td class="p-2.5 text-right font-semibold text-betesda-darkgreen font-mono">$${(parseFloat(item.precio) || 0).toFixed(2)}</td>
                         <td class="p-2.5 text-right space-x-1 whitespace-nowrap">
                             <button onclick="editServicio('${escapeHTML(item.id)}')" title="Modificar" class="p-1.5 text-slate-500 hover:text-betesda-green rounded transition"><i class="fa-solid fa-pen-to-square"></i></button>
-                            <button onclick="deleteServicio('${escapeHTML(item.id)}')" title="Eliminar" class="p-1.5 text-slate-400 hover:text-rose-600 rounded transition"><i class="fa-solid fa-trash-can"></i></button>
+                            <button onclick="deleteServicio('${escapeHTML(item.id)}','${escapeHTML(item.sucursalId)}')" title="Eliminar" class="p-1.5 text-slate-400 hover:text-rose-600 rounded transition"><i class="fa-solid fa-trash-can"></i></button>
                         </td>
                     </tr>
                 `;
@@ -724,6 +636,7 @@
             const item = serviciosDB.find(x => x.id === id);
             if (!item) return;
             editingId = id;
+            editingBranchId = item.sucursalId;
             document.getElementById('nombreServicio').value = item.nombre || '';
             document.getElementById('precioServicio').value = item.precio || '';
             document.getElementById('descServicio').value = item.descripcion || '';
@@ -733,21 +646,24 @@
 
         function resetForm() {
             editingId = null;
+            editingBranchId = null;
             document.getElementById('servicioForm').reset();
             document.getElementById('editingBadge').classList.add('hidden');
             document.getElementById('btnCancel').classList.add('hidden');
         }
 
-        function deleteServicio(id) {
+        async function deleteServicio(id, branchId) {
             const target = serviciosDB.find(x => x.id === id);
-            if (editingId === id) resetForm();
-            serviciosDB = serviciosDB.filter(x => x.id !== id);
-            localStorage.setItem('opti_betesda_servicios', JSON.stringify(serviciosDB));
-            if (target) {
-                registrarAuditoriaServicio(`Eliminó servicio "${target.nombre}" (${target.codigo || target.id})`);
-            }
-            renderServicios();
-            showToast("Servicio eliminado", "info");
+            try {
+                const result = await apiRequest(`/api/services/${encodeURIComponent(id)}`, {
+                    method: 'DELETE', body: JSON.stringify({ sucursalId: branchId || target?.sucursalId || sucursalActiva.id })
+                });
+                if (editingId === id) resetForm();
+                await cargarServicios();
+                showToast(result.deactivated
+                    ? 'Servicio inactivado para conservar sus relaciones históricas'
+                    : result.deleted ? 'Servicio eliminado' : 'Servicio eliminado de la sucursal', result.deactivated ? 'success' : 'info');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function showToast(msg, type="success") {

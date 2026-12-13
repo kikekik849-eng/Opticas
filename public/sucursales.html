@@ -191,11 +191,8 @@
                         </div>
                     </div>
                     <div class="flex items-center gap-2 flex-wrap shrink-0 w-full lg:w-auto justify-end">
-                        <button onclick="sincronizarDatosMatriz()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3.5 py-2.5 rounded-2xl text-xs border border-slate-300 transition flex items-center gap-1.5" title="Vincular registros previos sin sucursal a Matriz">
-                            <i class="fa-solid fa-database text-betesda-green"></i> Vincular Historial a Matriz
-                        </button>
-                        <button onclick="abrirModalLimpiarResiduales()" class="bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold px-3.5 py-2.5 rounded-2xl text-xs border border-amber-300 transition flex items-center gap-1.5" title="Limpiar sucursales residuales y dejar solo Matriz y sucursales vigentes">
-                            <i class="fa-solid fa-broom text-betesda-gold"></i> Limpiar Residuales
+                        <button onclick="sincronizarDatosMatriz()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3.5 py-2.5 rounded-2xl text-xs border border-slate-300 transition flex items-center gap-1.5" title="Actualizar datos relacionales desde MySQL">
+                            <i class="fa-solid fa-database text-betesda-green"></i> Actualizar datos
                         </button>
                         <button id="btnNuevaSucursal" onclick="abrirModalSucursal()" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold px-4 py-2.5 rounded-2xl text-xs shadow transition flex items-center gap-1.5">
                             <i class="fa-solid fa-plus text-betesda-yellow"></i> Nueva Sucursal
@@ -278,28 +275,6 @@
         </div>
     </div>
 
-    <!-- MODAL CONFIRMAR LIMPIEZA DE RESIDUALES -->
-    <div id="modalLimpiarResiduales" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-3xl shadow-2xl border-4 border-amber-400 p-6 w-full max-w-xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div class="flex justify-between items-center border-b border-amber-200 pb-3">
-                <h3 class="text-base font-extrabold text-amber-900 uppercase flex items-center gap-2">
-                    <i class="fa-solid fa-triangle-exclamation text-amber-500 text-lg"></i> Confirmar Limpieza de Residuales
-                </h3>
-                <button onclick="cerrarModalLimpiarResiduales()" class="text-slate-400 hover:text-slate-600 font-bold text-lg"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-
-            <div id="detalleLimpiarResiduales" class="space-y-3 text-xs">
-            </div>
-
-            <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
-                <button type="button" onclick="cerrarModalLimpiarResiduales()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2.5 rounded-xl text-xs">Cancelar</button>
-                <button type="button" id="btnConfirmarLimpiezaResiduales" onclick="restaurarSucursalesBase()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs shadow flex items-center gap-1.5">
-                    <i class="fa-solid fa-broom"></i> Confirmar y Limpiar
-                </button>
-            </div>
-        </div>
-    </div>
-
     <!-- MODAL CREAR / EDITAR SUCURSAL -->
     <div id="modalSucursal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl shadow-2xl border-4 border-betesda-yellow p-6 w-full max-w-2xl space-y-4 max-h-[90vh] overflow-y-auto">
@@ -336,7 +311,7 @@
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Encargado / Responsable</label>
-                        <input type="text" id="sucursalEncargado" placeholder="Nombre del encargado" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-medium outline-none focus:border-betesda-green">
+                        <input type="text" id="sucursalEncargado" maxlength="160" placeholder="Nombre del encargado" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-medium outline-none focus:border-betesda-green">
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Estatus Operativo</label>
@@ -350,11 +325,11 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Horario de Atención</label>
-                        <input type="text" id="sucursalHorario" placeholder="L-V 8:00 AM - 8:00 PM | S 8:00 AM - 2:00 PM" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-medium outline-none focus:border-betesda-green">
+                        <input type="text" id="sucursalHorario" maxlength="160" placeholder="L-V 8:00 AM - 8:00 PM | S 8:00 AM - 2:00 PM" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-medium outline-none focus:border-betesda-green">
                     </div>
                     <div>
-                        <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Serie / Prefijo de Notas (Opcional)</label>
-                        <input type="text" id="sucursalPrefijoNota" placeholder="Ej. S2-NOTA (o dejar NOTA)" oninput="this.value = this.value.toUpperCase()" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-mono font-bold outline-none focus:border-betesda-green">
+                        <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Serie / Prefijo de Notas</label>
+                        <input type="text" id="sucursalPrefijoNota" maxlength="32" placeholder="Ej. S2-NOTA" oninput="this.value = this.value.toUpperCase()" class="w-full bg-slate-50 border-2 border-betesda-lightgreen rounded-xl p-2.5 font-mono font-bold outline-none focus:border-betesda-green">
                     </div>
                 </div>
 
@@ -406,13 +381,11 @@
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
                     <input type="text" id="nuevoUserNombre" placeholder="Nombre de usuario" class="bg-white border border-betesda-lightgreen rounded-xl p-2 font-medium outline-none focus:border-betesda-green">
-                    <input type="text" id="nuevoUserPass" placeholder="Contraseña" class="bg-white border border-betesda-lightgreen rounded-xl p-2 font-medium outline-none focus:border-betesda-green">
+                    <input type="password" id="nuevoUserPass" minlength="12" autocomplete="new-password" placeholder="Contraseña (mínimo 12 caracteres)" class="bg-white border border-betesda-lightgreen rounded-xl p-2 font-medium outline-none focus:border-betesda-green">
                     <select id="nuevoUserRole" class="bg-white border border-betesda-lightgreen rounded-xl p-2 font-bold text-betesda-darkgreen outline-none focus:border-betesda-green">
-                        <option value="Cajero / Ventas">Cajero / Ventas</option>
                         <option value="Encargado de Sucursal">Encargado de Sucursal</option>
-                        <option value="Optometrista">Optometrista</option>
-                        <option value="Taller / Laboratorio">Taller / Laboratorio</option>
-                        <option value="Almacenista">Almacenista</option>
+                        <option value="Operador / Vendedor">Operador / Vendedor</option>
+                        <option value="Taller / Óptica">Taller / Óptica</option>
                     </select>
                     <button type="button" onclick="crearUsuarioEnSucursal()" class="bg-betesda-green hover:bg-betesda-darkgreen text-white font-bold rounded-xl px-3 py-2 shadow transition flex items-center justify-center gap-1">
                         <i class="fa-solid fa-plus text-betesda-yellow"></i> Agregar Usuario
@@ -471,16 +444,6 @@
             esMatriz: true
         };
 
-        const SUCURSALES_ELIMINADAS_KEY = 'opti_betesda_sucursales_eliminadas';
-
-        let defaultAdmin = {
-            user: 'Admin',
-            pass: 'Alex150515',
-            role: 'Administrador',
-            sucursalId: 'TODAS',
-            modulos: ALL_MODULES.map(m => m.id)
-        };
-
         function escapeHTML(str) {
             return String(str ?? '')
                 .replace(/&/g, '&amp;')
@@ -491,63 +454,16 @@
         }
 
         function registrarAuditoriaSucursal(detalle) {
-            const auditoria = JSON.parse(localStorage.getItem('opti_betesda_auditoria')) || [];
-            const sucActual = sucursalesDB.find(s => s.id === sucursalActivaId) || MATRIZ_DEFAULT;
-            auditoria.push({
-                fecha: new Date().toLocaleString('es-MX'),
-                usuario: currentUser ? currentUser.user : 'Admin',
-                modulo: 'Gestión de Sucursales',
-                sucursalId: sucActual.id,
-                sucursalNombre: sucActual.nombre,
-                accion: detalle
-            });
-            localStorage.setItem('opti_betesda_auditoria', JSON.stringify(auditoria));
-        }
-
-        function propagarNombreSucursal(sucursalId, nuevoNombre) {
-            const keys = [
-                'opti_betesda_existencias',
-                'opti_betesda_ventas_realizadas',
-                'opti_betesda_cierres_caja'
-            ];
-            keys.forEach(k => {
-                const arr = JSON.parse(localStorage.getItem(k));
-                if (!Array.isArray(arr)) return;
-                let changed = false;
-                arr.forEach(item => {
-                    if (item && (item.sucursalId || 'SUC-001') === sucursalId && item.sucursalNombre !== nuevoNombre) {
-                        item.sucursalNombre = nuevoNombre;
-                        changed = true;
-                    }
-                });
-                if (changed) {
-                    localStorage.setItem(k, JSON.stringify(arr));
-                }
-            });
-
-            let uChanged = false;
-            usersDB.forEach(u => {
-                if (u && u.sucursalId === sucursalId && u.sucursalNombre !== nuevoNombre) {
-                    u.sucursalNombre = nuevoNombre;
-                    uChanged = true;
-                }
-            });
-            if (uChanged) {
-                localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-                if (currentUser && currentUser.sucursalId === sucursalId) {
-                    currentUser.sucursalNombre = nuevoNombre;
-                    sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                }
-            }
+            const branch = sucursalesDB.find(s => s.id === sucursalActivaId) || MATRIZ_DEFAULT;
+            api('/api/audit', { method: 'POST', body: JSON.stringify({
+                sucursalId: branch.id, accion: 'Gestión de sucursales', detalle
+            }) }).catch(error => console.error('No se pudo guardar la auditoría:', error.message));
         }
 
         // Alcance multi-sucursal (NO otorga automáticamente todos los módulos)
         function tieneAccesoGlobalSucursales(userObj) {
             if (!userObj) return false;
-            const u = String(userObj.user || '').trim().toLowerCase();
-            const r = String(userObj.role || '').trim().toLowerCase();
-            const s = String(userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || '').trim().toUpperCase();
-            return u === 'admin' || r.includes('administrador') || s === 'TODAS' || s === 'ALL' || userObj.accesoGlobalSucursales === true;
+            return userObj.accesoGlobalSucursales === true || String(userObj.sucursalId || '').toUpperCase() === 'ALL';
         }
 
         // Solo el usuario principal 'Admin' tiene bypass total de módulos
@@ -558,11 +474,6 @@
 
         function obtenerModulosPermitidosUsuario(userObj) {
             if (!userObj) return [];
-            if (esAdminPrincipalSistema(userObj)) {
-                return Array.isArray(userObj.modulos) && userObj.modulos.length > 0
-                    ? [...userObj.modulos]
-                    : ALL_MODULES.map(m => m.id);
-            }
             return Array.isArray(userObj.modulos) ? [...userObj.modulos] : [];
         }
 
@@ -580,310 +491,67 @@
             return found ? found.id : null;
         }
 
-        let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-        let usersDB = (storedUsers && storedUsers.length > 0) ? storedUsers : [defaultAdmin];
-        let sucursalesEliminadas = JSON.parse(localStorage.getItem(SUCURSALES_ELIMINADAS_KEY)) || [];
-        let sucursalesDB = JSON.parse(localStorage.getItem('opti_betesda_sucursales')) || [];
-        let sucursalActivaId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa') || 'SUC-001';
+        let usersDB = [];
+        let sucursalesDB = [];
+        let sucursalActivaId = '';
         let currentUser = null;
         let sidebarTimer = null;
         let sucursalEditandoUsuariosId = null;
 
-        window.onload = function() {
-            inicializarMatrizYDatos();
+        async function api(path, options = {}) {
+            const response = await fetch(path, { ...options, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || ('Error ' + response.status));
+            return body;
+        }
+
+        async function cargarDatosPersistidos() {
+            const session = await api('/api/auth/me');
+            currentUser = session.user;
+            const branchResult = await api('/api/branches');
+            sucursalesDB = branchResult.sucursales || [];
+            if (tieneAccesoGlobalSucursales(currentUser) && obtenerModulosPermitidosUsuario(currentUser).includes('loggin.html')) {
+                try { usersDB = (await api('/api/users')).users || []; }
+                catch (_) { usersDB = []; }
+            }
+            const allowed = currentUser.sucursales || [];
+            sucursalActivaId = allowed[0]?.id || sucursalesDB.find(s => s.esMatriz)?.id || sucursalesDB[0]?.id || '';
             checkSession();
             renderSelectorSucursalHeader();
             renderFiltroSucursales();
             actualizarEstadisticas();
             renderSucursales();
-
             ['sucursalNombre', 'sucursalDireccion', 'sucursalTelefono'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.addEventListener('input', actualizarPreviewTicket);
             });
-        };
-
-        function registrarSucursalEliminada(id, clave, nombre) {
-            const setEliminadas = new Set(sucursalesEliminadas.map(x => String(x || '').trim().toUpperCase()).filter(Boolean));
-            [id, clave, nombre].forEach(val => {
-                if (val && String(val).trim()) setEliminadas.add(String(val).trim().toUpperCase());
-            });
-            sucursalesEliminadas = Array.from(setEliminadas);
-            localStorage.setItem(SUCURSALES_ELIMINADAS_KEY, JSON.stringify(sucursalesEliminadas));
         }
 
-        function esSucursalEliminada(s) {
-            if (!s) return false;
-            const eliminadasSet = new Set((JSON.parse(localStorage.getItem(SUCURSALES_ELIMINADAS_KEY)) || []).map(x => String(x || '').trim().toUpperCase()).filter(Boolean));
-            const candidatos = [s.id, s.clave, s.nombre].filter(Boolean).map(v => String(v).trim().toUpperCase());
-            return candidatos.some(c => eliminadasSet.has(c));
-        }
-
-        function inicializarMatrizYDatos() {
-            sucursalesEliminadas = JSON.parse(localStorage.getItem(SUCURSALES_ELIMINADAS_KEY)) || [];
-            const rawSuc = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-
-            if (!Array.isArray(rawSuc) || rawSuc.length === 0) {
-                sucursalesDB = [{ ...MATRIZ_DEFAULT }];
-            } else {
-                const vistas = new Set();
-                sucursalesDB = rawSuc.filter(s => {
-                    if (!s) return false;
-                    const key = String(s.id || s.clave || '').trim().toUpperCase();
-                    if (!key || vistas.has(key)) return false;
-                    vistas.add(key);
-                    if (key === 'SUC-001') return true;
-                    return !esSucursalEliminada(s);
-                });
-
-                if (!sucursalesDB.some(s => s.id === 'SUC-001' || s.clave === 'SUC-001')) {
-                    sucursalesDB.unshift({ ...MATRIZ_DEFAULT });
-                }
-            }
-            localStorage.setItem('opti_betesda_sucursales', JSON.stringify(sucursalesDB));
-
-            if (!sucursalesDB.some(s => s.id === sucursalActivaId)) {
-                sucursalActivaId = 'SUC-001';
-                localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-            }
-
-            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-            if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                usersDB = freshUsers;
-            }
-
-            let adminFound = usersDB.find(u => u.user === 'Admin');
-            if (adminFound) {
-                adminFound.modulos = ALL_MODULES.map(m => m.id);
-                adminFound.sucursalId = 'TODAS';
-                localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-            }
-
-            vincularRegistrosSinSucursalAMatriz(false);
-        }
-
-        function analizarLimpiezaResiduales() {
-            const listaActual = JSON.parse(localStorage.getItem('opti_betesda_sucursales')) || [];
-            const eliminadasSet = new Set(
-                (JSON.parse(localStorage.getItem(SUCURSALES_ELIMINADAS_KEY)) || [])
-                    .map(x => String(x || '').trim().toUpperCase())
-                    .filter(Boolean)
-            );
-
-            const vistas = new Set();
-            const conservadas = [];
-            const eliminables = [];
-
-            listaActual.forEach((s, idx) => {
-                if (!s || typeof s !== 'object') {
-                    eliminables.push({
-                        clave: `REG-${idx + 1}`,
-                        nombre: 'Registro corrupto / vacío',
-                        motivo: 'Estructura inválida'
-                    });
-                    return;
-                }
-
-                const claveNorm = String(s.clave || s.id || '').trim().toUpperCase();
-                const nombreNorm = String(s.nombre || '').trim();
-
-                if (!claveNorm || !nombreNorm) {
-                    eliminables.push({
-                        clave: claveNorm || `SIN-CLAVE-${idx + 1}`,
-                        nombre: nombreNorm || 'Sin nombre',
-                        motivo: 'Falta clave o nombre'
-                    });
-                    return;
-                }
-
-                const esMatriz = claveNorm === MATRIZ_DEFAULT.id || !!s.esMatriz;
-                const estaEliminada = !esMatriz && (
-                    eliminadasSet.has(claveNorm) ||
-                    eliminadasSet.has(nombreNorm.toUpperCase())
-                );
-
-                if (vistas.has(claveNorm)) {
-                    eliminables.push({
-                        id: s.id,
-                        clave: claveNorm,
-                        nombre: nombreNorm,
-                        motivo: 'Registro duplicado'
-                    });
-                    return;
-                }
-
-                if (estaEliminada) {
-                    eliminables.push({
-                        id: s.id,
-                        clave: claveNorm,
-                        nombre: nombreNorm,
-                        motivo: 'Marcada previamente como eliminada'
-                    });
-                    return;
-                }
-
-                if (!esMatriz && s.estatus !== 'Activa') {
-                    eliminables.push({
-                        id: s.id,
-                        clave: claveNorm,
-                        nombre: nombreNorm,
-                        motivo: `Estatus "${s.estatus || 'Inactiva'}"`
-                    });
-                    return;
-                }
-
-                vistas.add(claveNorm);
-                conservadas.push({
-                    ...s,
-                    id: esMatriz ? MATRIZ_DEFAULT.id : (s.id || claveNorm),
-                    clave: esMatriz ? MATRIZ_DEFAULT.clave : claveNorm,
-                    estatus: esMatriz ? 'Activa' : s.estatus,
-                    esMatriz
-                });
-            });
-
-            if (!conservadas.some(s => s.id === MATRIZ_DEFAULT.id)) {
-                conservadas.unshift({ ...MATRIZ_DEFAULT });
-            }
-
-            return { conservadas, eliminables };
-        }
-
-        function abrirModalLimpiarResiduales() {
-            const { conservadas, eliminables } = analizarLimpiezaResiduales();
-            const contenedor = document.getElementById('detalleLimpiarResiduales');
-            const btnConfirmar = document.getElementById('btnConfirmarLimpiezaResiduales');
-
-            const htmlConservadas = conservadas.map(s => `
-                <li class="flex items-center justify-between bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
-                    <span class="font-bold text-betesda-darkgreen">${escapeHTML(s.clave)} - ${escapeHTML(s.nombre)}</span>
-                    <span class="text-[10px] font-extrabold text-betesda-green uppercase">${s.esMatriz ? 'Matriz' : 'Activa'}</span>
-                </li>
-            `).join('');
-
-            const htmlEliminables = eliminables.length > 0
-                ? eliminables.map(e => `
-                    <li class="flex items-center justify-between bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-xl">
-                        <div>
-                            <span class="font-bold text-rose-800">${escapeHTML(e.clave)} - ${escapeHTML(e.nombre)}</span>
-                            <span class="block text-[10px] text-rose-600">${escapeHTML(e.motivo)}</span>
-                        </div>
-                        <span class="text-[10px] font-extrabold text-rose-700 uppercase">Se eliminará</span>
-                    </li>
-                `).join('')
-                : `<li class="p-3 text-center text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">No se detectaron registros residuales, duplicados ni sucursales inactivas por eliminar.</li>`;
-
-            contenedor.innerHTML = `
-                <div class="bg-amber-50 border border-amber-200 p-3 rounded-2xl text-amber-950 leading-relaxed">
-                    <p class="font-bold">Esta acción depurará únicamente registros residuales:</p>
-                    <ul class="list-disc pl-4 mt-1 space-y-0.5 text-[11px]">
-                        <li>Se eliminarán <strong>sucursales inactivas, duplicadas, corruptas o marcadas previamente como eliminadas</strong>.</li>
-                        <li><strong>Todas tus sucursales activas (${conservadas.length}) se conservarán intactas.</strong></li>
-                    </ul>
-                </div>
-
-                <div class="space-y-1.5">
-                    <span class="block text-[10px] font-extrabold text-rose-700 uppercase">Registros que se eliminarán (${eliminables.length}):</span>
-                    <ul class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                        ${htmlEliminables}
-                    </ul>
-                </div>
-
-                <div class="space-y-1.5">
-                    <span class="block text-[10px] font-extrabold text-betesda-green uppercase">Sucursales activas que se conservarán (${conservadas.length}):</span>
-                    <ul class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                        ${htmlConservadas}
-                    </ul>
-                </div>
-            `;
-
-            if (btnConfirmar) {
-                btnConfirmar.disabled = eliminables.length === 0;
-                btnConfirmar.classList.toggle('opacity-50', eliminables.length === 0);
-                btnConfirmar.classList.toggle('cursor-not-allowed', eliminables.length === 0);
-            }
-
-            document.getElementById('modalLimpiarResiduales').classList.remove('hidden');
-        }
-
-        function cerrarModalLimpiarResiduales() {
-            document.getElementById('modalLimpiarResiduales').classList.add('hidden');
-        }
-
-        function restaurarSucursalesBase() {
-            const { conservadas, eliminables } = analizarLimpiezaResiduales();
-
-            eliminables.forEach(item => {
-                if (item.id || item.clave || item.nombre) {
-                    registrarSucursalEliminada(item.id, item.clave, item.nombre);
-                }
-            });
-
-            sucursalesDB = conservadas;
+        async function recargarSucursales() {
+            const branchResult = await api('/api/branches');
+            sucursalesDB = branchResult.sucursales || [];
             if (!sucursalesDB.some(s => s.id === sucursalActivaId && s.estatus === 'Activa')) {
-                sucursalActivaId = MATRIZ_DEFAULT.id;
+                sucursalActivaId = currentUser?.sucursales?.[0]?.id || sucursalesDB.find(s => s.esMatriz)?.id || '';
             }
-
-            localStorage.setItem('opti_betesda_sucursales', JSON.stringify(sucursalesDB));
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-
-            registrarAuditoriaSucursal(`Limpió ${eliminables.length} sucursal(es) residual(es); conservadas ${sucursalesDB.length}`);
-            cerrarModalLimpiarResiduales();
+            if (tieneAccesoGlobalSucursales(currentUser) && obtenerModulosPermitidosUsuario(currentUser).includes('loggin.html')) {
+                try { usersDB = (await api('/api/users')).users || []; } catch (_) { usersDB = []; }
+            }
             renderSelectorSucursalHeader();
             renderFiltroSucursales();
             actualizarEstadisticas();
             renderSucursales();
-            showToast(`Limpieza completada: ${eliminables.length} residual(es) eliminado(s), ${sucursalesDB.length} sucursal(es) activa(s) conservada(s).`, "success");
         }
 
-        function vincularRegistrosSinSucursalAMatriz(mostrarNotificacion = true) {
-            let cambios = 0;
+        window.onload = async function() {
+            try { await cargarDatosPersistidos(); }
+            catch (_) { currentUser = null; document.getElementById('loginScreen').classList.remove('hidden'); document.getElementById('appContainer').classList.add('hidden'); }
+        };
 
-            let existencias = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || [];
-            existencias.forEach(item => {
-                if (!item.sucursalId) {
-                    item.sucursalId = 'SUC-001';
-                    item.sucursalNombre = 'Matriz';
-                    cambios++;
-                }
-            });
-            localStorage.setItem('opti_betesda_existencias', JSON.stringify(existencias));
-
-            let ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
-            ventas.forEach(v => {
-                if (!v.sucursalId) {
-                    v.sucursalId = 'SUC-001';
-                    v.sucursalNombre = 'Matriz';
-                    cambios++;
-                }
-            });
-            localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventas));
-
-            let cierres = JSON.parse(localStorage.getItem('opti_betesda_cierres_caja')) || [];
-            cierres.forEach(c => {
-                if (!c.sucursalId) {
-                    c.sucursalId = 'SUC-001';
-                    c.sucursalNombre = 'Matriz';
-                    cambios++;
-                }
-            });
-            localStorage.setItem('opti_betesda_cierres_caja', JSON.stringify(cierres));
-
-            if (mostrarNotificacion) {
-                if (cambios > 0) {
-                    registrarAuditoriaSucursal(`Vinculó ${cambios} registro(s) previos a Matriz (SUC-001)`);
-                    showToast(`Se vincularon ${cambios} registros previos a Matriz (SUC-001).`, "success");
-                } else {
-                    showToast("Todos los registros previos ya están vinculados correctamente.", "info");
-                }
-                renderSucursales();
-            }
-        }
-
-        function sincronizarDatosMatriz() {
-            vincularRegistrosSinSucursalAMatriz(true);
+        async function sincronizarDatosMatriz() {
+            try {
+                await cargarDatosPersistidos();
+                showToast('Datos de sucursales y métricas actualizados desde MySQL.', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function startSidebarTimer() {
@@ -909,70 +577,38 @@
         }
 
         function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    usersDB = freshUsers;
-                    const synced = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (synced) {
-                        currentUser = { ...currentUser, ...synced };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                    }
-                }
-
-                const currentPage = window.location.pathname.split('/').pop() || 'sucursales.html';
-                const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-
-                if (!esAdminPrincipalSistema(currentUser) && !permitidos.includes(currentPage) && currentPage !== 'sucursales_2.html') {
-                    if (permitidos.length > 0) {
-                        window.location.href = permitidos[0];
-                    } else {
-                        logout();
-                        showToast("Tu usuario no tiene módulos asignados.", "error");
-                    }
-                    return;
-                }
-
-                if (!tieneAccesoGlobalSucursales(currentUser)) {
-                    const asignadaId = obtenerSucursalAsignadaUsuario(currentUser);
-                    if (asignadaId) {
-                        sucursalActivaId = asignadaId;
-                        sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                        localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                    }
-                }
-
-                document.getElementById('loginScreen').classList.add('hidden');
-                document.getElementById('appContainer').classList.remove('hidden');
-                if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
-                if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
-
-                const btnNueva = document.getElementById('btnNuevaSucursal');
-                if (btnNueva && !tieneAccesoGlobalSucursales(currentUser)) {
-                    btnNueva.classList.add('hidden');
-                } else if (btnNueva) {
-                    btnNueva.classList.remove('hidden');
-                }
-
-                aplicarPermisosMenu();
-                startSidebarTimer();
-            } else {
-                currentUser = null;
+            if (!currentUser) {
                 document.getElementById('loginScreen').classList.remove('hidden');
                 document.getElementById('appContainer').classList.add('hidden');
+                return;
             }
+            const currentPage = window.location.pathname.split('/').pop() || 'sucursales.html';
+            const permitidos = obtenerModulosPermitidosUsuario(currentUser);
+            if (!permitidos.includes(currentPage)) {
+                if (permitidos.length) window.location.href = permitidos[0];
+                else showToast('Tu usuario no tiene módulos asignados.', 'error');
+                return;
+            }
+            if (!tieneAccesoGlobalSucursales(currentUser)) {
+                sucursalActivaId = obtenerSucursalAsignadaUsuario(currentUser) || sucursalesDB[0]?.id || '';
+            }
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('appContainer').classList.remove('hidden');
+            if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
+            if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
+            const btnNueva = document.getElementById('btnNuevaSucursal');
+            if (btnNueva) btnNueva.classList.toggle('hidden', !tieneAccesoGlobalSucursales(currentUser));
+            aplicarPermisosMenu();
+            startSidebarTimer();
         }
 
         // Respeta estrictamente los módulos permitidos aunque tenga acceso global de sucursales
         function aplicarPermisosMenu() {
             const sidebarLinks = document.querySelectorAll('#sidebar a[data-module]');
             const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-            const esAdminMain = esAdminPrincipalSistema(currentUser);
             sidebarLinks.forEach(link => {
                 const moduleName = link.getAttribute('data-module');
-                if (esAdminMain || permitidos.includes(moduleName)) {
+                if (permitidos.includes(moduleName)) {
                     link.style.display = '';
                 } else {
                     link.style.display = 'none';
@@ -980,41 +616,20 @@
             });
         }
 
-        function handleLogin() {
-            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-            if (Array.isArray(freshUsers) && freshUsers.length > 0) usersDB = freshUsers;
-            const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-
-            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
-                found = { ...defaultAdmin };
-            }
-
-            if (found) {
-                currentUser = { ...found };
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                if (!tieneAccesoGlobalSucursales(currentUser)) {
-                    const asignadaId = obtenerSucursalAsignadaUsuario(currentUser);
-                    if (asignadaId) {
-                        sucursalActivaId = asignadaId;
-                        sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                        localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                    }
-                }
-                checkSession();
-                renderSelectorSucursalHeader();
-                actualizarEstadisticas();
-                renderSucursales();
-                showToast("Bienvenido", "success");
-            } else {
-                showToast("Usuario o contraseña incorrectos", "error");
-            }
+        async function handleLogin() {
+            try {
+                await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: document.getElementById('loginUser').value.trim(), password: document.getElementById('loginPass').value }) });
+                document.getElementById('loginPass').value = '';
+                await cargarDatosPersistidos();
+                showToast('Bienvenido', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
-        function logout() {
-            sessionStorage.removeItem('opti_betesda_session');
-            checkSession();
+        async function logout() {
+            try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (_) {}
+            currentUser = null;
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('appContainer').classList.add('hidden');
         }
 
         function renderSelectorSucursalHeader() {
@@ -1060,8 +675,6 @@
                 return;
             }
             sucursalActivaId = nuevaId;
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
             const suc = sucursalesDB.find(s => s.id === nuevaId);
             actualizarEstadisticas();
             renderSucursales();
@@ -1088,10 +701,7 @@
             const total = sucursalesDB.length;
             const activas = sucursalesDB.filter(s => s.estatus === 'Activa').length;
 
-            const productos = JSON.parse(localStorage.getItem('opti_betesda_history')) || [];
-            const micas = JSON.parse(localStorage.getItem('opti_betesda_micas')) || [];
-            const servicios = JSON.parse(localStorage.getItem('opti_betesda_servicios')) || [];
-            const totalCatalogo = productos.length + micas.length + servicios.length;
+            const totalCatalogo = Number(sucursalesDB[0]?.metricas?.catalogo || 0);
 
             const actual = sucursalesDB.find(s => s.id === sucursalActivaId) || sucursalesDB[0];
 
@@ -1105,33 +715,20 @@
         }
 
         function obtenerMetricasSucursal(sucursalId) {
-            const existencias = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || [];
-            const ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
-            const usuariosActuales = JSON.parse(localStorage.getItem('opti_betesda_users')) || usersDB;
+            const branch = sucursalesDB.find(s => s.id === sucursalId);
+            const metrics = branch?.metricas || {};
 
-            const stockPiezas = existencias
-                .filter(e => (e.sucursalId || 'SUC-001') === sucursalId)
-                .reduce((acc, item) => acc + (parseInt(item.cantidad) || 0), 0);
-
-            const ventasSucursal = ventas.filter(v => (v.sucursalId || 'SUC-001') === sucursalId && !v.cancelada);
-            const totalVendido = ventasSucursal.reduce((acc, v) => acc + (v.montoCobradoAhora !== undefined ? v.montoCobradoAhora : (v.total || 0)), 0);
-
-            const usuariosAsignados = usuariosActuales.filter(u => u.user !== 'Admin' && u.sucursalId === sucursalId);
+            const usuariosAsignados = usersDB.filter(u => u.user.toLowerCase() !== 'admin' && !u.accesoGlobalSucursales && u.sucursalId === sucursalId && u.activo);
 
             return {
-                stockPiezas,
-                cantidadVentas: ventasSucursal.length,
-                totalVendido,
+                stockPiezas: Number(metrics.stockPiezas || 0),
+                cantidadVentas: Number(metrics.cantidadVentas || 0),
+                totalVendido: Number(metrics.totalVendido || 0),
                 usuariosAsignados
             };
         }
 
         function renderSucursales() {
-            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-            if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                usersDB = freshUsers;
-            }
-
             const grid = document.getElementById('gridSucursales');
             if (!grid) return;
 
@@ -1149,8 +746,8 @@
                     const matchNombre = (s.nombre || '').toLowerCase().includes(query);
                     const matchClave = (s.clave || '').toLowerCase().includes(query);
                     const matchDir = (s.direccion || '').toLowerCase().includes(query);
-                    const matchEnc = (s.encargado || '').toLowerCase().includes(query);
-                    return matchNombre || matchClave || matchDir || matchEnc;
+                    const matchEncargado = (s.encargado || '').toLowerCase().includes(query);
+                    return matchNombre || matchClave || matchDir || matchEncargado;
                 }
                 return true;
             });
@@ -1189,11 +786,8 @@
                         <i class="fa-solid fa-pen-to-square"></i>
                     </button>
                     ${!s.esMatriz ? `
-                        <button onclick="toggleEstatusSucursal('${escapeHTML(s.id)}')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-2 rounded-xl text-xs border border-slate-300 transition" title="Activar / Desactivar sucursal">
+                        <button onclick="toggleEstatusSucursal('${escapeHTML(s.id)}')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-2 rounded-xl text-xs border border-slate-300 transition" title="${s.estatus === 'Activa' ? 'Eliminar si no tiene registros; si tiene, inactivar' : 'Reactivar sucursal'}">
                             <i class="fa-solid fa-power-off"></i>
-                        </button>
-                        <button onclick="eliminarSucursal('${escapeHTML(s.id)}')" class="bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold px-3 py-2 rounded-xl text-xs border border-rose-200 transition" title="Eliminar sucursal">
-                            <i class="fa-solid fa-trash"></i>
                         </button>
                     ` : ''}
                 ` : '';
@@ -1216,11 +810,11 @@
                             <div class="text-xs text-slate-600 space-y-1 bg-slate-50 p-3 rounded-2xl border border-slate-100">
                                 <div class="flex items-start gap-2">
                                     <i class="fa-solid fa-location-dot text-betesda-green mt-0.5 w-3.5 text-center"></i>
-                                    <span>${escapeHTML(s.direccion)}</span>
+                                    <span>${escapeHTML(s.direccion || 'Dirección no registrada')}</span>
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <i class="fa-solid fa-phone text-betesda-green w-3.5 text-center"></i>
-                                    <span class="font-semibold">${escapeHTML(s.telefono)}</span>
+                                    <span class="font-semibold">${escapeHTML(s.telefono || 'Teléfono no registrado')}</span>
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <i class="fa-solid fa-user-tie text-betesda-gold w-3.5 text-center"></i>
@@ -1341,131 +935,63 @@
             document.getElementById('previewTicketTelefono').textContent = `TEL. ${telefono}`;
         }
 
-        function guardarSucursal() {
+        async function guardarSucursal() {
             const idEdit = document.getElementById('sucursalIdEdit').value;
-            const clave = document.getElementById('sucursalClave').value.trim().toUpperCase();
-            const nombre = document.getElementById('sucursalNombre').value.trim();
-            const direccion = document.getElementById('sucursalDireccion').value.trim();
-            const telefono = document.getElementById('sucursalTelefono').value.trim();
-            const encargado = document.getElementById('sucursalEncargado').value.trim();
-            const estatus = document.getElementById('sucursalEstatus').value;
-            const horario = document.getElementById('sucursalHorario').value.trim();
-            const prefijoNota = document.getElementById('sucursalPrefijoNota').value.trim().toUpperCase() || 'NOTA';
-
-            if (!clave || !nombre || !direccion || !telefono) {
-                showToast("Completa los campos obligatorios (*)", "error");
-                return;
-            }
-
-            if (idEdit) {
-                const index = sucursalesDB.findIndex(s => s.id === idEdit);
-                if (index !== -1) {
-                    sucursalesDB[index] = {
-                        ...sucursalesDB[index],
-                        clave,
-                        nombre,
-                        direccion,
-                        telefono,
-                        encargado,
-                        estatus,
-                        horario,
-                        prefijoNota
-                    };
-                    propagarNombreSucursal(idEdit, nombre);
-                    registrarAuditoriaSucursal(`Editó sucursal ${clave} - "${nombre}" (Estatus: ${estatus})`);
+            const branch = {
+                clave: document.getElementById('sucursalClave').value.trim().toUpperCase(),
+                nombre: document.getElementById('sucursalNombre').value.trim(),
+                direccion: document.getElementById('sucursalDireccion').value.trim(),
+                telefono: document.getElementById('sucursalTelefono').value.trim(),
+                encargado: document.getElementById('sucursalEncargado').value.trim(),
+                estatus: document.getElementById('sucursalEstatus').value,
+                horario: document.getElementById('sucursalHorario').value.trim(),
+                prefijoNota: document.getElementById('sucursalPrefijoNota').value.trim().toUpperCase()
+            };
+            try {
+                if (idEdit) {
+                    await api('/api/branches/' + encodeURIComponent(idEdit), { method: 'PUT', body: JSON.stringify(branch) });
+                    registrarAuditoriaSucursal(`Editó sucursal ${branch.clave} - "${branch.nombre}" (Estatus: ${branch.estatus})`);
+                    showToast('Sucursal actualizada correctamente', 'success');
+                } else {
+                    const result = await api('/api/branches', { method: 'POST', body: JSON.stringify(branch) });
+                    registrarAuditoriaSucursal(`Registró nueva sucursal ${branch.clave} - "${branch.nombre}"`);
+                    showToast(`Sucursal "${result.sucursal.nombre}" creada con éxito`, 'success');
                 }
-                showToast("Sucursal actualizada correctamente", "success");
-            } else {
-                if (sucursalesDB.some(s => s.clave === clave || s.id === clave)) {
-                    showToast("Ya existe una sucursal con esa clave", "error");
-                    return;
-                }
-                sucursalesEliminadas = sucursalesEliminadas.filter(x => ![clave.toUpperCase(), nombre.toUpperCase()].includes(String(x).toUpperCase()));
-                localStorage.setItem(SUCURSALES_ELIMINADAS_KEY, JSON.stringify(sucursalesEliminadas));
-
-                sucursalesDB.push({
-                    id: clave,
-                    clave,
-                    nombre,
-                    direccion,
-                    telefono,
-                    encargado,
-                    estatus,
-                    horario,
-                    prefijoNota,
-                    esMatriz: false
-                });
-                registrarAuditoriaSucursal(`Registró nueva sucursal ${clave} - "${nombre}"`);
-                showToast(`Sucursal "${nombre}" creada con éxito`, "success");
-            }
-
-            localStorage.setItem('opti_betesda_sucursales', JSON.stringify(sucursalesDB));
-            cerrarModalSucursal();
-            renderSelectorSucursalHeader();
-            renderFiltroSucursales();
-            actualizarEstadisticas();
-            renderSucursales();
+                cerrarModalSucursal();
+                await recargarSucursales();
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
-        function eliminarSucursal(id) {
+        async function toggleEstatusSucursal(id) {
             const suc = sucursalesDB.find(s => s.id === id);
             if (!suc || suc.esMatriz) return;
-            if (!confirm(`¿Eliminar definitivamente la sucursal "${suc.nombre}" (${suc.clave})? Sus usuarios asignados pasarán a Matriz.`)) return;
-
-            registrarSucursalEliminada(suc.id, suc.clave, suc.nombre);
-            sucursalesDB = sucursalesDB.filter(s => s.id !== id);
-            localStorage.setItem('opti_betesda_sucursales', JSON.stringify(sucursalesDB));
-
-            usersDB.forEach(u => {
-                if (u.sucursalId === id) {
-                    u.sucursalId = 'SUC-001';
-                    u.sucursalNombre = 'Matriz';
+            const estatus = suc.estatus === 'Activa' ? 'Inactiva' : 'Activa';
+            if (estatus === 'Inactiva' && !confirm(`¿Eliminar ${suc.nombre}? Si tiene registros relacionados quedará inactiva; si no, se eliminará definitivamente. Las cuentas asignadas pasarán a Matriz.`)) return;
+            try {
+                let result = {};
+                if (estatus === 'Inactiva') {
+                    result = await api('/api/branches/' + encodeURIComponent(id), { method: 'DELETE' });
+                } else {
+                    await api('/api/branches/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ ...suc, estatus }) });
                 }
-            });
-            localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-
-            if (sucursalActivaId === id) {
-                sucursalActivaId = 'SUC-001';
-                localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-            }
-
-            registrarAuditoriaSucursal(`Eliminó sucursal ${suc.clave} - "${suc.nombre}"`);
-            renderSelectorSucursalHeader();
-            renderFiltroSucursales();
-            actualizarEstadisticas();
-            renderSucursales();
-            showToast(`Sucursal "${suc.nombre}" eliminada`, "info");
+                registrarAuditoriaSucursal(`Cambió estatus de sucursal ${suc.clave} (${suc.nombre}) a ${estatus}`);
+                await recargarSucursales();
+                showToast(estatus === 'Inactiva'
+                    ? `${suc.nombre} ${result.deleted ? 'eliminada definitivamente' : 'con registros relacionados; quedó inactiva'}; ${result.usuariosReasignados || 0} cuenta(s) pasaron a Matriz`
+                    : `${suc.nombre} reactivada`, 'info');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
-        function toggleEstatusSucursal(id) {
-            const suc = sucursalesDB.find(s => s.id === id);
-            if (!suc || suc.esMatriz) return;
-
-            suc.estatus = suc.estatus === 'Activa' ? 'Inactiva' : 'Activa';
-            localStorage.setItem('opti_betesda_sucursales', JSON.stringify(sucursalesDB));
-
-            if (suc.estatus === 'Inactiva' && sucursalActivaId === id) {
-                sucursalActivaId = 'SUC-001';
-                localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-            }
-
-            registrarAuditoriaSucursal(`Cambió estatus de sucursal ${suc.clave} (${suc.nombre}) a ${suc.estatus}`);
-            renderSelectorSucursalHeader();
-            actualizarEstadisticas();
-            renderSucursales();
-            showToast(`Sucursal ${suc.nombre} marcada como ${suc.estatus}`, "info");
-        }
-
-        function abrirModalUsuariosSucursal(sucursalId) {
-            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-            if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                usersDB = freshUsers;
-            }
+        async function abrirModalUsuariosSucursal(sucursalId) {
             const suc = sucursalesDB.find(s => s.id === sucursalId);
             if (!suc) return;
-
+            if (!obtenerModulosPermitidosUsuario(currentUser).includes('loggin.html')) {
+                showToast('Administra usuarios y sucursales desde Gestión de Usuarios.', 'info');
+                return;
+            }
+            try {
+                usersDB = (await api('/api/users')).users || [];
+            } catch (error) { showToast(error.message, 'error'); return; }
             sucursalEditandoUsuariosId = sucursalId;
             document.getElementById('subtituloUsuariosSucursal').textContent = `Sucursal: ${suc.clave} - ${suc.nombre}`;
             document.getElementById('nuevoUserNombre').value = '';
@@ -1480,56 +1006,35 @@
             sucursalEditandoUsuariosId = null;
         }
 
-        function crearUsuarioEnSucursal() {
+        async function crearUsuarioEnSucursal() {
             if (!sucursalEditandoUsuariosId) return;
             const user = document.getElementById('nuevoUserNombre').value.trim();
-            const pass = document.getElementById('nuevoUserPass').value.trim();
+            const pass = document.getElementById('nuevoUserPass').value;
             const role = document.getElementById('nuevoUserRole').value;
 
-            if (!user || !pass) {
-                showToast("Ingresa usuario y contraseña", "error");
+            if (!user || pass.length < 12) {
+                showToast('Ingresa usuario y una contraseña de al menos 12 caracteres.', 'error');
                 return;
             }
-
-            if (usersDB.some(u => u.user.toLowerCase() === user.toLowerCase())) {
-                showToast("Ese nombre de usuario ya existe", "error");
-                return;
-            }
-
-            let modulosIniciales = ['ventas.html', 'existencias.html'];
-            if (role === 'Encargado de Sucursal') {
-                modulosIniciales = ['index.html', 'inventario.html', 'ventas.html', 'taller.html', 'etiquetado.html', 'existencias.html', 'entrada_directa.html', 'catalogo_micas.html', 'servicios.html', 'rutas.html', 'historial.html', 'medicamentos.html', 'auditoria_operativa.html'];
-            } else if (role === 'Taller / Laboratorio') {
-                modulosIniciales = ['taller.html', 'existencias.html', 'rutas.html'];
-            } else if (role === 'Almacenista') {
-                modulosIniciales = ['index.html', 'inventario.html', 'etiquetado.html', 'existencias.html', 'entrada_directa.html', 'rutas.html'];
-            }
-
-            const sucObj = sucursalesDB.find(s => s.id === sucursalEditandoUsuariosId);
-            usersDB.push({
-                user,
-                pass,
-                role,
-                sucursalId: sucursalEditandoUsuariosId,
-                sucursalNombre: sucObj ? sucObj.nombre : sucursalEditandoUsuariosId,
-                accesoGlobalSucursales: false,
-                modulos: modulosIniciales
-            });
-
-            localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-            registrarAuditoriaSucursal(`Creó usuario "${user}" (${role}) asignado a ${sucObj ? sucObj.nombre : sucursalEditandoUsuariosId}`);
-            document.getElementById('nuevoUserNombre').value = '';
-            document.getElementById('nuevoUserPass').value = '';
-            renderListaUsuariosPermisos();
-            renderSucursales();
-            showToast(`Usuario "${user}" creado y asignado a la sucursal`, "success");
+            let modulos = ['ventas.html', 'existencias.html'];
+            if (role === 'Encargado de Sucursal') modulos = ['index.html','inventario.html','ventas.html','taller.html','etiquetado.html','existencias.html','entrada_directa.html','catalogo_micas.html','servicios.html','rutas.html','historial.html','medicamentos.html','auditoria_operativa.html'];
+            if (role === 'Taller / Óptica') modulos = ['taller.html','existencias.html','rutas.html'];
+            try {
+                await api('/api/users', { method:'POST', body:JSON.stringify({ user, nombre:user, password:pass, role, sucursalId:sucursalEditandoUsuariosId, modulos }) });
+                document.getElementById('nuevoUserNombre').value = '';
+                document.getElementById('nuevoUserPass').value = '';
+                usersDB = (await api('/api/users')).users || [];
+                renderListaUsuariosPermisos();
+                renderSucursales();
+                showToast(`Usuario "${user}" creado y asignado a la sucursal`, 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function renderListaUsuariosPermisos() {
             const container = document.getElementById('listaUsuariosPermisosContainer');
             if (!container || !sucursalEditandoUsuariosId) return;
 
-            const operadores = usersDB.filter(u => u.user !== 'Admin');
+            const operadores = usersDB.filter(u => u.user.toLowerCase() !== 'admin' && !u.accesoGlobalSucursales && u.activo);
 
             if (operadores.length === 0) {
                 container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-300">No hay usuarios operadores registrados aún. Crea uno arriba para asignarlo a esta sucursal.</div>`;
@@ -1547,7 +1052,7 @@
                     const checked = (u.modulos || []).includes(mod.id) ? 'checked' : '';
                     return `
                         <label class="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] cursor-pointer hover:bg-betesda-softgreen">
-                            <input type="checkbox" class="chk-modulo-usuario accent-betesda-green" data-username="${escapeHTML(u.user)}" value="${escapeHTML(mod.id)}" ${checked}>
+                            <input type="checkbox" class="chk-modulo-usuario accent-betesda-green" data-userid="${u.id}" value="${escapeHTML(mod.id)}" ${checked}>
                             <span class="font-medium text-slate-700">${escapeHTML(mod.label)}</span>
                         </label>
                     `;
@@ -1557,7 +1062,7 @@
                     <div class="p-3.5 rounded-2xl border-2 ${perteneceAEstaSucursal ? 'border-betesda-green bg-betesda-softgreen/50' : 'border-slate-200 bg-white'} space-y-2.5">
                         <div class="flex flex-wrap justify-between items-center gap-2">
                             <div class="flex items-center gap-2">
-                                <input type="checkbox" id="chkAsignar_${idx}" class="chk-asignar-sucursal w-4 h-4 accent-betesda-green cursor-pointer" data-username="${escapeHTML(u.user)}" ${perteneceAEstaSucursal ? 'checked' : ''}>
+                                <input type="checkbox" id="chkAsignar_${idx}" class="chk-asignar-sucursal w-4 h-4 accent-betesda-green cursor-pointer" data-userid="${u.id}" ${perteneceAEstaSucursal ? 'checked' : ''}>
                                 <label for="chkAsignar_${idx}" class="text-xs font-extrabold text-betesda-darkgreen cursor-pointer">${escapeHTML(u.user)}</label>
                                 <span class="text-[10px] bg-slate-200 text-slate-700 font-bold px-2 py-0.5 rounded-full">${escapeHTML(u.role || 'Operador')}</span>
                             </div>
@@ -1577,38 +1082,26 @@
             });
         }
 
-        function guardarAsignacionUsuariosSucursal() {
+        async function guardarAsignacionUsuariosSucursal() {
             if (!sucursalEditandoUsuariosId) return;
-
             const sucObj = sucursalesDB.find(s => s.id === sucursalEditandoUsuariosId);
-            const asignarChecks = document.querySelectorAll('.chk-asignar-sucursal');
-            asignarChecks.forEach(chk => {
-                const username = chk.getAttribute('data-username');
-                const userObj = usersDB.find(u => u.user === username);
-                if (!userObj) return;
-
-                if (chk.checked) {
-                    userObj.sucursalId = sucursalEditandoUsuariosId;
-                    userObj.sucursalNombre = sucObj ? sucObj.nombre : sucursalEditandoUsuariosId;
-                    userObj.accesoGlobalSucursales = false;
-                } else if (userObj.sucursalId === sucursalEditandoUsuariosId) {
-                    userObj.sucursalId = 'SUC-001';
-                    userObj.sucursalNombre = 'Matriz';
-                }
-
-                const modChecks = document.querySelectorAll(`.chk-modulo-usuario[data-username="${username}"]`);
-                const seleccionados = [];
-                modChecks.forEach(mc => {
-                    if (mc.checked) seleccionados.push(mc.value);
+            try {
+                const updates = [...document.querySelectorAll('.chk-asignar-sucursal')].map(async chk => {
+                    const user = usersDB.find(u => u.id === Number(chk.dataset.userid));
+                    if (!user) return;
+                    const modulos = [...document.querySelectorAll(`.chk-modulo-usuario[data-userid="${user.id}"]:checked`)].map(box => box.value);
+                    const sucursalId = chk.checked
+                        ? sucursalEditandoUsuariosId
+                        : (user.sucursalId === sucursalEditandoUsuariosId ? 'SUC-001' : (user.sucursalId || 'SUC-001'));
+                    return api('/api/users/' + user.id, { method:'PUT', body:JSON.stringify({ user:user.user, nombre:user.nombre || '', role:user.role, password:'', activo:user.activo, sucursalId, modulos }) });
                 });
-                userObj.modulos = seleccionados;
-            });
-
-            localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-            registrarAuditoriaSucursal(`Actualizó asignaciones de usuarios y módulos en ${sucObj ? sucObj.nombre : sucursalEditandoUsuariosId}`);
-            cerrarModalUsuariosSucursal();
-            renderSucursales();
-            showToast("Asignaciones de usuarios y permisos guardadas", "success");
+                await Promise.all(updates);
+                usersDB = (await api('/api/users')).users || [];
+                registrarAuditoriaSucursal(`Actualizó asignaciones de usuarios y módulos en ${sucObj ? sucObj.nombre : sucursalEditandoUsuariosId}`);
+                cerrarModalUsuariosSucursal();
+                renderSucursales();
+                showToast('Asignaciones de usuarios y permisos guardadas en la base de datos', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function showToast(msg, type = "success") {

@@ -458,13 +458,9 @@
             esMatriz: true
         };
 
-        let defaultAdmin = {
-            user: 'Admin',
-            pass: 'Alex150515',
-            role: 'Administrador',
-            sucursalId: 'TODAS',
-            modulos: ALL_MODULES.map(m => m.id)
-        };
+        let existenciasDB = [];
+        let ventasDB = [];
+        let ordenesTallerDB = [];
 
         function escapeHTML(str) {
             return String(str ?? '')
@@ -481,36 +477,39 @@
             return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
         }
 
-        function registrarEventoBitacoraEnNotas(ruta, tituloEvento, ordenEtapa, usuarioNombre, sucursalNombre, extraTexto = '') {
-            const notas = extraerNotasIndividualesDeRuta(ruta);
-            if (notas.length === 0) return;
-            const fechaHoraISO = obtenerTimestampLocalISO();
-            let ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
-            let cambio = false;
+        function registrarEventoBitacoraEnNotas() { }
 
-            ventas = ventas.map(v => {
-                if (!v) return v;
-                const fNorm = normalizarFolioRuta(v.folio || v.nota);
-                const sVenta = String(v.sucursalId || 'SUC-001').trim().toUpperCase();
-                const coincide = notas.some(n => n.folioNorm === fNorm && String(n.sucursalId || 'SUC-001').trim().toUpperCase() === sVenta);
-                if (!coincide) return v;
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, { credentials: 'same-origin', ...options,
+                headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || `Error HTTP ${response.status}`);
+            return body;
+        }
 
-                cambio = true;
-                const bitacora = Array.isArray(v.bitacoraEventos) ? [...v.bitacoraEventos] : [];
-                bitacora.push({
-                    orden: ordenEtapa,
-                    fechaHora: fechaHoraISO,
-                    titulo: tituloEvento,
-                    quien: usuarioNombre,
-                    sucursal: sucursalNombre,
-                    extra: extraTexto
-                });
-                return { ...v, bitacoraEventos: bitacora };
-            });
+        async function cargarDatosRutas() {
+            const { user } = await apiRequest('/api/auth/me');
+            currentUser = user;
+            const [branchResult, routesResult, salesResult] = await Promise.all([
+                apiRequest('/api/routes/branches'), apiRequest('/api/routes'), apiRequest('/api/routes/sales')
+            ]);
+            sucursalesDB = branchResult.sucursales || user.sucursales || [];
+            sucursalActivaId = obtenerSucursalAsignadaUsuario(user) ||
+                (sucursalesDB.some(s => s.id === sucursalActivaId) ? sucursalActivaId : '') || sucursalesDB[0]?.id || '';
+            rutasDB = routesResult.rutas || [];
+            ventasDB = salesResult.ventas || [];
+            checkSession();
+            renderSelectorSucursalHeader();
+            renderFiltrosSucursalRuta();
+            detectarTrabajosRXPendientes(false);
+            actualizarEstadisticasRutas();
+            renderRutas();
+        }
 
-            if (cambio) {
-                localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventas));
-            }
+        async function cargarStockRuta(branchId) {
+            if (!branchId) { existenciasDB = []; return; }
+            try { existenciasDB = (await apiRequest(`/api/inventory/stock?sucursalId=${encodeURIComponent(branchId)}`)).existencias || []; }
+            catch (error) { existenciasDB = []; showToast(error.message, 'error'); }
         }
 
         // Alcance multi-sucursal (NO otorga automáticamente todos los módulos)
@@ -578,7 +577,7 @@
             const target = normalizarFolioRuta(folio);
             if (!target) return false;
             const targetSuc = sucId ? String(sucId).trim().toUpperCase() : null;
-            const rutasActuales = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            const rutasActuales = rutasDB;
             return rutasActuales.some(r => {
                 if (!r || r.estatus === 'Cancelada') return false;
                 if (r.estatus !== 'Preparando' && r.estatus !== 'En Ruta') return false;
@@ -593,48 +592,21 @@
             });
         }
 
-        let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-        let usersDB = (storedUsers && storedUsers.length > 0) ? storedUsers : [defaultAdmin];
-        let sucursalesDB = JSON.parse(localStorage.getItem('opti_betesda_sucursales')) || [];
-        let rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
-        let sucursalActivaId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa') || 'SUC-001';
+        let usersDB = [];
+        let sucursalesDB = [];
+        let rutasDB = [];
+        let sucursalActivaId = '';
         let currentUser = null;
         let sidebarTimer = null;
         let itemsNuevaRuta = [];
 
-        window.onload = function() {
-            inicializarBaseSucursales();
-            checkSession();
-            renderSelectorSucursalHeader();
-            renderFiltrosSucursalRuta();
-            detectarTrabajosRXPendientes(false);
-            actualizarEstadisticasRutas();
-            renderRutas();
+        window.onload = async function() {
+            try { await cargarDatosRutas(); }
+            catch (error) { checkSession(); if (currentUser) showToast(error.message || 'No se pudieron cargar las rutas.', 'error'); }
         };
 
         function inicializarBaseSucursales() {
-            const eliminadas = new Set((JSON.parse(localStorage.getItem('opti_betesda_sucursales_eliminadas')) || []).map(x => String(x).trim().toUpperCase()));
-            const rawSuc = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-            if (!Array.isArray(rawSuc) || rawSuc.length === 0) {
-                sucursalesDB = [{ ...MATRIZ_DEFAULT }];
-            } else {
-                sucursalesDB = rawSuc.filter(s => {
-                    if (!s) return false;
-                    const idU = String(s.id || '').trim().toUpperCase();
-                    const clU = String(s.clave || '').trim().toUpperCase();
-                    return idU === 'SUC-001' || (!eliminadas.has(idU) && (!clU || !eliminadas.has(clU)));
-                });
-                if (!sucursalesDB.some(s => s.id === 'SUC-001')) {
-                    sucursalesDB.unshift({ ...MATRIZ_DEFAULT });
-                }
-            }
-            localStorage.setItem('opti_betesda_sucursales', JSON.stringify(sucursalesDB));
-
-            if (!sucursalesDB.some(s => s.id === sucursalActivaId)) {
-                sucursalActivaId = 'SUC-001';
-                sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-            }
+            if (!sucursalesDB.some(s => s.id === sucursalActivaId)) sucursalActivaId = sucursalesDB[0]?.id || '';
         }
 
         function startSidebarTimer() {
@@ -660,19 +632,7 @@
         }
 
         function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    usersDB = freshUsers;
-                    const synced = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (synced) {
-                        currentUser = { ...currentUser, ...synced };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                    }
-                }
-
+            if (currentUser) {
                 const currentPage = window.location.pathname.split('/').pop() || 'rutas.html';
                 const permitidos = obtenerModulosPermitidosUsuario(currentUser);
 
@@ -686,14 +646,7 @@
                     return;
                 }
 
-                if (!tieneAccesoGlobalSucursales(currentUser)) {
-                    const asignadaId = obtenerSucursalAsignadaUsuario(currentUser);
-                    if (asignadaId) {
-                        sucursalActivaId = asignadaId;
-                        sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                        localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                    }
-                }
+                if (!tieneAccesoGlobalSucursales(currentUser)) sucursalActivaId = obtenerSucursalAsignadaUsuario(currentUser) || sucursalActivaId;
 
                 document.getElementById('loginScreen').classList.add('hidden');
                 document.getElementById('appContainer').classList.remove('hidden');
@@ -724,42 +677,16 @@
             });
         }
 
-        function handleLogin() {
-            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-            if (Array.isArray(freshUsers) && freshUsers.length > 0) usersDB = freshUsers;
-            const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-
-            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
-                found = { ...defaultAdmin };
-            }
-
-            if (found) {
-                currentUser = { ...found };
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                if (!tieneAccesoGlobalSucursales(currentUser)) {
-                    const asignadaId = obtenerSucursalAsignadaUsuario(currentUser);
-                    if (asignadaId) {
-                        sucursalActivaId = asignadaId;
-                        sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                        localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                    }
-                }
-                checkSession();
-                renderSelectorSucursalHeader();
-                detectarTrabajosRXPendientes(false);
-                actualizarEstadisticasRutas();
-                renderRutas();
-                showToast("Bienvenido", "success");
-            } else {
-                showToast("Usuario o contraseña incorrectos", "error");
-            }
+        async function handleLogin() {
+            try {
+                await apiRequest('/api/auth/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),password:document.getElementById('loginPass').value})});
+                await cargarDatosRutas(); showToast('Bienvenido','success');
+            } catch(error) { showToast(error.message||'Usuario o contraseña incorrectos','error'); }
         }
 
-        function logout() {
-            sessionStorage.removeItem('opti_betesda_session');
-            checkSession();
+        async function logout() {
+            try { await apiRequest('/api/auth/logout',{method:'POST'}); } catch (_) {}
+            currentUser=null; checkSession();
         }
 
         function renderSelectorSucursalHeader() {
@@ -803,8 +730,6 @@
                 return;
             }
             sucursalActivaId = nuevaId;
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
             const suc = sucursalesDB.find(s => s.id === nuevaId);
             detectarTrabajosRXPendientes(false);
             actualizarEstadisticasRutas();
@@ -844,8 +769,7 @@
         }
 
         function detectarTrabajosRXPendientes(notificar = true) {
-            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
-            const ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            const ventas = ventasDB;
             const panel = document.getElementById('panelAlertasRX');
             const listaDiv = document.getElementById('listaAlertasRX');
             const contador = document.getElementById('contadorAlertasRX');
@@ -938,7 +862,7 @@
         }
 
         function despacharNotaRXAMatriz(folio, origenId) {
-            const ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
+            const ventas = ventasDB;
             const venta = ventas.find(v => normalizarFolioRuta(v.folio || v.nota) === normalizarFolioRuta(folio) && (!origenId || (v.sucursalId || 'SUC-001') === origenId));
 
             abrirModalNuevaRuta();
@@ -961,7 +885,6 @@
         }
 
         function actualizarEstadisticasRutas() {
-            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
             const preparando = rutasDB.filter(r => r.estatus === 'Preparando').length;
             const enRuta = rutasDB.filter(r => r.estatus === 'En Ruta').length;
             const trabajosTaller = rutasDB.filter(r => r.tipo === 'Envío RX a Taller Matriz' && r.estatus !== 'Cancelada').length;
@@ -1000,7 +923,6 @@
 
         function renderRutas() {
             inicializarBaseSucursales();
-            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
             const grid = document.getElementById('gridRutas');
             if (!grid) return;
 
@@ -1137,7 +1059,7 @@
 
                         <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                             <div>
-                                ${r.estatus !== 'Recibido' && r.estatus !== 'Cancelada' ? `
+                                ${r.estatus === 'Preparando' ? `
                                     <button onclick="cambiarEstatusRuta('${escapeHTML(r.id)}', 'Cancelada')" class="text-[11px] font-bold text-rose-600 hover:underline">Cancelar</button>
                                 ` : `<span class="text-[10px] text-slate-400">Creada por: ${escapeHTML(r.creadoPor || 'Admin')}</span>`}
                             </div>
@@ -1229,17 +1151,18 @@
             cargarOpcionesArticulosRuta();
         }
 
-        function cargarOpcionesArticulosRuta() {
+        async function cargarOpcionesArticulosRuta() {
             const origenId = String(document.getElementById('rutaOrigen')?.value || '').trim().toUpperCase();
             const destinoId = String(document.getElementById('rutaDestino')?.value || '').trim().toUpperCase();
             const tipoRuta = document.getElementById('rutaTipo')?.value || '';
             const select = document.getElementById('selectItemExistenciaRuta');
             if (!select) return;
 
-            const existencias = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || [];
-            const ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
-            const ordenesTaller = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
-            const rutasActuales = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
+            await cargarStockRuta(origenId);
+            const existencias = existenciasDB;
+            const ventas = ventasDB;
+            const ordenesTaller = ordenesTallerDB;
+            const rutasActuales = rutasDB;
 
             select.innerHTML = '<option value="">-- Seleccionar según el tipo de movimiento --</option>';
 
@@ -1388,6 +1311,8 @@
                         const opt = document.createElement('option');
                         opt.value = JSON.stringify({
                             codigo,
+                            articuloId: p.articuloId,
+                            lote: p.lote,
                             marca,
                             modelo,
                             descripcion: desc,
@@ -1417,6 +1342,8 @@
 
             itemsNuevaRuta.push({
                 codigo: data.codigo,
+                articuloId: data.articuloId || null,
+                lote: data.lote || '',
                 sucursalId: data.sucursalId || document.getElementById('rutaOrigen').value || 'SUC-001',
                 marca: data.marca || '',
                 modelo: data.modelo || '',
@@ -1494,92 +1421,31 @@
             return `RUT-${String(maxNum + 1).padStart(4, '0')}`;
         }
 
-        function guardarOrdenRuta() {
-            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
-            const tipo = document.getElementById('rutaTipo').value;
-            const origenId = String(document.getElementById('rutaOrigen').value || '').trim().toUpperCase();
-            const destinoId = String(document.getElementById('rutaDestino').value || '').trim().toUpperCase();
-            const mensajero = document.getElementById('rutaMensajero').value.trim();
-            const prioridad = document.getElementById('rutaPrioridad').value;
-            const estatus = document.getElementById('rutaEstatusInicial').value;
-            const notas = document.getElementById('rutaNotas').value.trim();
-            const esTraspasoStock = tipo === 'Traspaso de Inventario' && document.getElementById('rutaMoverInventario').checked;
-
-            if (!origenId || !destinoId || !mensajero) {
-                showToast("Completa origen, destino y mensajero", "error");
-                return;
-            }
-            if (origenId === destinoId) {
-                showToast("La sucursal de origen y destino deben ser distintas", "error");
-                return;
-            }
-            if (tipo === 'Retorno Trabajo Terminado' && origenId === 'SUC-001' && destinoId === 'SUC-001') {
-                showToast("No se permite Retorno Trabajo Terminado de Matriz a Matriz", "error");
-                return;
-            }
-            if (itemsNuevaRuta.length === 0) {
-                showToast("Agrega al menos un paquete, nota o producto a la ruta", "error");
-                return;
-            }
-
-            if (estatus === 'En Ruta' && itemsNuevaRuta.some(it => !String(it.codigo || it.descripcion || '').trim())) {
-                showToast("No se puede marcar En Ruta sin partidas válidas", "error");
-                return;
-            }
-
-            const sucOrigen = sucursalesDB.find(s => s.id === origenId) || { id: origenId, nombre: origenId };
-            const sucDestino = sucursalesDB.find(s => s.id === destinoId) || { id: destinoId, nombre: destinoId };
-            const folio = generarFolioUnicoRuta(rutasDB);
-            const ahora = new Date().toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
-            const ahoraISO = obtenerTimestampLocalISO();
-            const usuarioActual = currentUser ? currentUser.user : 'Admin';
-            const foliosIncluidos = itemsNuevaRuta.map(it => normalizarFolioRuta(it.codigo)).filter(Boolean);
-
-            const nuevaOrden = {
-                id: `RUTA_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                folio,
-                tipo,
-                origenId: sucOrigen.id,
-                origenNombre: sucOrigen.nombre,
-                destinoId: sucDestino.id,
-                destinoNombre: sucDestino.nombre,
-                mensajero,
-                prioridad,
-                estatus,
-                notas,
-                moverInventario: esTraspasoStock,
-                folios: foliosIncluidos,
-                items: [...itemsNuevaRuta],
-                fechaCreacion: ahora,
-                fechaCreacionISO: ahoraISO,
-                creadoPor: usuarioActual,
-                fechaDespacho: estatus === 'En Ruta' ? ahoraISO : null,
-                despachadoPor: estatus === 'En Ruta' ? usuarioActual : null,
-                fechaRecepcion: null,
-                fechaRecepcionISO: null,
-                recibidoPor: null
+        async function guardarOrdenRuta() {
+            const body = {
+                tipo: document.getElementById('rutaTipo').value,
+                origenId: String(document.getElementById('rutaOrigen').value || '').trim().toUpperCase(),
+                destinoId: String(document.getElementById('rutaDestino').value || '').trim().toUpperCase(),
+                mensajero: document.getElementById('rutaMensajero').value.trim(),
+                prioridad: document.getElementById('rutaPrioridad').value,
+                estatus: document.getElementById('rutaEstatusInicial').value,
+                notas: document.getElementById('rutaNotas').value.trim(),
+                moverInventario: document.getElementById('rutaTipo').value === 'Traspaso de Inventario' && document.getElementById('rutaMoverInventario').checked,
+                items: itemsNuevaRuta
             };
-
-            rutasDB.push(nuevaOrden);
-            localStorage.setItem('opti_betesda_rutas', JSON.stringify(rutasDB));
-
-            if (foliosIncluidos.length > 0) {
-                sincronizarEstadoVentasTallerPorRuta(nuevaOrden, estatus);
-                if (estatus === 'En Ruta') {
-                    if (tipo === 'Envío RX a Taller Matriz') {
-                        registrarEventoBitacoraEnNotas(nuevaOrden, `2. Envío a Matriz registrado (${folio})`, 3, usuarioActual, sucOrigen.nombre, `Mensajero: ${mensajero}`);
-                    } else if (tipo === 'Retorno Trabajo Terminado') {
-                        registrarEventoBitacoraEnNotas(nuevaOrden, `6. Regreso de Matriz a Sucursal registrado (${folio})`, 7, usuarioActual, `${sucOrigen.nombre} → ${sucDestino.nombre}`, `Mensajero: ${mensajero}`);
-                    }
-                }
+            if (!body.origenId || !body.destinoId || !body.mensajero || body.origenId === body.destinoId || !body.items.length) {
+                showToast('Completa origen, destino, mensajero y agrega al menos una partida.', 'error'); return;
             }
-
-            registrarAuditoriaRuta(`Creó orden de ruta ${folio} (${sucOrigen.nombre} -> ${sucDestino.nombre})`);
-            cerrarModalNuevaRuta();
-            detectarTrabajosRXPendientes(false);
-            actualizarEstadisticasRutas();
-            renderRutas();
-            showToast(`Orden de ruta ${folio} registrada correctamente`, "success");
+            if (body.tipo === 'Retorno Trabajo Terminado' && body.origenId === 'SUC-001' && body.destinoId === 'SUC-001') {
+                showToast('No se permite Retorno Trabajo Terminado de Matriz a Matriz.', 'error'); return;
+            }
+            try {
+                const result = await apiRequest('/api/routes', { method: 'POST', body: JSON.stringify(body) });
+                rutasDB.unshift(result.ruta);
+                cerrarModalNuevaRuta();
+                await cargarDatosRutas();
+                showToast('Orden de ruta ' + result.ruta.folio + ' registrada correctamente', 'success');
+            } catch (error) { showToast(error.message || 'No se pudo guardar la ruta.', 'error'); }
         }
 
         function extraerNotasIndividualesDeRuta(ruta) {
@@ -1610,217 +1476,16 @@
             return Array.from(mapaNotas.values());
         }
 
-        function sincronizarEstadoVentasTallerPorRuta(ruta, nuevoEstadoRuta) {
-            const notasIndividuales = extraerNotasIndividualesDeRuta(ruta);
-            if (notasIndividuales.length === 0) return;
+        function sincronizarEstadoVentasTallerPorRuta() { /* El API sincroniza ventas y órdenes de taller dentro de la misma transacción. */ }
 
-            const mapaPorClave = new Map(notasIndividuales.map(n => [n.clave, n]));
-            const mapaPorFolio = new Map();
-            notasIndividuales.forEach(n => {
-                if (!mapaPorFolio.has(n.folioNorm)) mapaPorFolio.set(n.folioNorm, []);
-                mapaPorFolio.get(n.folioNorm).push(n);
-            });
-
-            const esEnvioMatriz = ruta.tipo === 'Envío RX a Taller Matriz';
-            const esRetornoSucursal = ruta.tipo === 'Retorno Trabajo Terminado';
-            const esCancelada = nuevoEstadoRuta === 'Cancelada';
-            const esRecepcion = nuevoEstadoRuta === 'Recibido';
-            const esEnRutaActiva = nuevoEstadoRuta === 'En Ruta';
-
-            let ventas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || [];
-            let ventasModificadas = false;
-
-            ventas = ventas.map(v => {
-                if (!v) return v;
-                const folioNorm = normalizarFolioRuta(v.folio || v.nota);
-                const sucVenta = v.sucursalId || 'SUC-001';
-                const claveComp = construirClaveUnicaNota(sucVenta, folioNorm);
-
-                let match = mapaPorClave.get(claveComp);
-                if (!match && mapaPorFolio.has(folioNorm)) {
-                    const candidatos = mapaPorFolio.get(folioNorm);
-                    if (candidatos.length === 1) match = candidatos[0];
-                }
-                if (!match) return v;
-
-                ventasModificadas = true;
-                const updated = { ...v };
-
-                if (esCancelada) {
-                    if (!v.recibidoEnMatriz) {
-                        updated.enviadoATallerRuta = false;
-                        updated.rutaFolio = null;
-                        updated.estadoRuta = 'En espera de ruta';
-                        if (updated.estadoTaller === 'En Ruta') {
-                            updated.estadoTaller = 'En Espera';
-                        }
-                    }
-                    return updated;
-                }
-
-                if (esEnRutaActiva) {
-                    updated.rutaFolio = ruta.folio;
-                    updated.estadoRuta = esEnvioMatriz ? 'En Ruta a Matriz' : esRetornoSucursal ? 'En Ruta a Sucursal' : 'En Ruta';
-                    if (esEnvioMatriz) {
-                        updated.enviadoATallerRuta = true;
-                        if (!updated.recibidoEnMatriz && (!updated.estadoTaller || updated.estadoTaller === 'En Espera' || updated.estadoTaller === 'Pendiente')) {
-                            updated.estadoTaller = 'En Ruta';
-                        }
-                    }
-                    return updated;
-                }
-
-                if (nuevoEstadoRuta === 'Preparando') {
-                    updated.rutaFolio = ruta.folio;
-                    updated.estadoRuta = 'En espera de ruta';
-                    if (esEnvioMatriz && !v.recibidoEnMatriz) {
-                        updated.enviadoATallerRuta = false;
-                    }
-                    return updated;
-                }
-
-                if (esRecepcion) {
-                    updated.rutaFolio = ruta.folio;
-                    updated.estadoRuta = esEnvioMatriz ? 'Recibido en Matriz' : esRetornoSucursal ? 'Recibido en Sucursal' : 'Recibido';
-                    if (esEnvioMatriz) {
-                        updated.enviadoATallerRuta = true;
-                        updated.recibidoEnMatriz = true;
-                        if (!updated.tallerTerminado) {
-                            updated.estadoTaller = 'En Taller';
-                        }
-                    } else if (esRetornoSucursal) {
-                        updated.retornadoASucursal = true;
-                        if (!updated.entregado && updated.estadoTaller !== 'Entregado') {
-                            updated.estadoTaller = 'Listo para Entrega';
-                        }
-                    }
-                    return updated;
-                }
-
-                return updated;
-            });
-
-            if (ventasModificadas) {
-                localStorage.setItem('opti_betesda_ventas_realizadas', JSON.stringify(ventas));
-            }
-
-            if (esEnvioMatriz && esRecepcion) {
-                let ordenesTaller = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
-                const ventasActualizadas = JSON.parse(localStorage.getItem('opti_betesda_ventas_realizadas')) || ventas;
-
-                notasIndividuales.forEach(notaInfo => {
-                    const ventaMatch = ventasActualizadas.find(v => {
-                        const f = normalizarFolioRuta(v.folio || v.nota);
-                        const s = v.sucursalId || 'SUC-001';
-                        return construirClaveUnicaNota(s, f) === notaInfo.clave || (f === notaInfo.folioNorm && s === notaInfo.sucursalId);
-                    }) || ventasActualizadas.find(v => normalizarFolioRuta(v.folio || v.nota) === notaInfo.folioNorm);
-
-                    const sucOrigen = ventaMatch?.sucursalId || notaInfo.sucursalId || ruta.origenId || 'SUC-001';
-                    const sucObj = sucursalesDB.find(s => s.id === sucOrigen);
-                    const sucNombre = ventaMatch?.sucursalNombre || (sucObj ? sucObj.nombre : ruta.origenNombre || sucOrigen);
-                    const claveUnica = construirClaveUnicaNota(sucOrigen, notaInfo.folioNorm);
-
-                    const existenteIdx = ordenesTaller.findIndex(o => {
-                        if (!o) return false;
-                        const oClave = o.claveUnicaNota || construirClaveUnicaNota(o.sucursalId || 'SUC-001', o.nota || o.folio);
-                        return oClave === claveUnica;
-                    });
-
-                    const ordenBase = {
-                        id: existenteIdx !== -1 ? ordenesTaller[existenteIdx].id : `TALLER_${sucOrigen}_${notaInfo.folioNorm}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-                        claveUnicaNota: claveUnica,
-                        nota: ventaMatch?.folio || ventaMatch?.nota || notaInfo.folio,
-                        folio: ventaMatch?.folio || ventaMatch?.nota || notaInfo.folio,
-                        sucursalId: sucOrigen,
-                        sucursalNombre: sucNombre,
-                        cliente: ventaMatch?.cliente || ventaMatch?.paciente || notaInfo.descripcion || 'Cliente General',
-                        telefono: ventaMatch?.telefono || '',
-                        items: ventaMatch?.items || [],
-                        rx: ventaMatch?.rx || ventaMatch?.receta || null,
-                        rutaFolio: ruta.folio,
-                        estadoRuta: 'Recibido en Matriz',
-                        recibidoEnMatriz: true,
-                        estadoTaller: 'En Taller',
-                        estado: 'En Taller',
-                        tallerTerminado: false,
-                        fechaRecepcionMatriz: ruta.fechaRecepcion || new Date().toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })
-                    };
-
-                    if (existenteIdx !== -1) {
-                        ordenesTaller[existenteIdx] = {
-                            ...ordenesTaller[existenteIdx],
-                            ...ordenBase,
-                            estadoTaller: 'En Taller',
-                            estado: 'En Taller',
-                            recibidoEnMatriz: true,
-                            tallerTerminado: false
-                        };
-                    } else {
-                        ordenesTaller.push(ordenBase);
-                    }
-                });
-
-                localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTaller));
-            } else if (esRetornoSucursal && esRecepcion) {
-                let ordenesTaller = JSON.parse(localStorage.getItem('opti_betesda_ordenes_taller')) || [];
-                let cambioRetorno = false;
-                ordenesTaller = ordenesTaller.map(o => {
-                    if (!o) return o;
-                    const f = normalizarFolioRuta(o.nota || o.folio);
-                    const s = o.sucursalId || 'SUC-001';
-                    const claveComp = construirClaveUnicaNota(s, f);
-                    if (!mapaPorClave.has(claveComp) && !mapaPorFolio.has(f)) return o;
-                    cambioRetorno = true;
-                    return {
-                        ...o,
-                        retornadoASucursal: true,
-                        estadoRuta: 'Recibido en Sucursal',
-                        estadoTaller: o.estadoTaller === 'Entregado' ? 'Entregado' : 'Listo para Entrega'
-                    };
-                });
-                if (cambioRetorno) {
-                    localStorage.setItem('opti_betesda_ordenes_taller', JSON.stringify(ordenesTaller));
-                }
-            }
-        }
-
-        function cambiarEstatusRuta(id, nuevoEstatus) {
-            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
-            const ruta = rutasDB.find(r => r.id === id);
-            if (!ruta) return;
-
-            if (nuevoEstatus === 'En Ruta') {
-                if (!ruta.origenId || !ruta.destinoId || ruta.origenId === ruta.destinoId || !Array.isArray(ruta.items) || ruta.items.length === 0) {
-                    showToast("La ruta necesita origen, destino distinto y al menos una partida para salir", "error");
-                    return;
-                }
-                if (ruta.tipo === 'Retorno Trabajo Terminado' && ruta.origenId === 'SUC-001' && ruta.destinoId === 'SUC-001') {
-                    showToast("No se permite Retorno Trabajo Terminado de Matriz a Matriz", "error");
-                    return;
-                }
-            }
-
-            const usuarioActual = currentUser ? currentUser.user : 'Admin';
-            const ahoraISO = obtenerTimestampLocalISO();
-            ruta.estatus = nuevoEstatus;
-            if (nuevoEstatus === 'En Ruta') {
-                ruta.fechaDespacho = ahoraISO;
-                ruta.despachadoPor = usuarioActual;
-            }
-            localStorage.setItem('opti_betesda_rutas', JSON.stringify(rutasDB));
-            sincronizarEstadoVentasTallerPorRuta(ruta, nuevoEstatus);
-            if (nuevoEstatus === 'En Ruta') {
-                if (ruta.tipo === 'Envío RX a Taller Matriz') {
-                    registrarEventoBitacoraEnNotas(ruta, `2. Envío a Matriz registrado (${ruta.folio})`, 3, usuarioActual, ruta.origenNombre, `Mensajero: ${ruta.mensajero}`);
-                } else if (ruta.tipo === 'Retorno Trabajo Terminado') {
-                    registrarEventoBitacoraEnNotas(ruta, `6. Regreso de Matriz a Sucursal registrado (${ruta.folio})`, 7, usuarioActual, `${ruta.origenNombre} → ${ruta.destinoNombre}`, `Mensajero: ${ruta.mensajero}`);
-                }
-            }
-            registrarAuditoriaRuta(`Actualizó ruta ${ruta.folio} a estatus: ${nuevoEstatus}`);
-            detectarTrabajosRXPendientes(false);
-            actualizarEstadisticasRutas();
-            renderRutas();
-            showToast(`Ruta ${ruta.folio} marcada como ${nuevoEstatus}`, "info");
+        async function cambiarEstatusRuta(id, nuevoEstatus) {
+            const route = rutasDB.find(item => String(item.id) === String(id));
+            if (!route) return;
+            try {
+                await apiRequest('/api/routes/' + encodeURIComponent(id) + '/status', { method: 'PATCH', body: JSON.stringify({ estatus: nuevoEstatus }) });
+                await cargarDatosRutas();
+                showToast('Ruta ' + route.folio + ' marcada como ' + nuevoEstatus, 'info');
+            } catch (error) { showToast(error.message || 'No se pudo actualizar la ruta.', 'error'); }
         }
 
         function coincideItemExistencia(ex, it) {
@@ -1840,92 +1505,18 @@
             return false;
         }
 
-        function confirmarRecepcionRuta(id) {
-            rutasDB = JSON.parse(localStorage.getItem('opti_betesda_rutas')) || [];
-            const ruta = rutasDB.find(r => r.id === id);
-            if (!ruta || ruta.estatus === 'Recibido') return;
-
-            if (!puedeConfirmarRecepcionEnRuta(ruta)) {
-                const sucUsu = obtenerSucursalEfectivaUsuario(currentUser);
-                const esMismaQueEnvia = String(sucUsu || '').toUpperCase() === String(ruta.origenId || '').toUpperCase() && !tieneAccesoGlobalSucursales(currentUser);
-                if (esMismaQueEnvia) {
-                    showToast(`No puedes confirmar la recepción desde ${ruta.origenNombre} (sucursal que envía); debe confirmar ${ruta.destinoNombre}.`, "error");
-                } else {
-                    showToast(`Solo encargados de ${ruta.destinoNombre} o administradores pueden confirmar la recepción.`, "error");
-                }
-                return;
+        async function confirmarRecepcionRuta(id) {
+            const route = rutasDB.find(item => String(item.id) === String(id));
+            if (!route || route.estatus === 'Recibido') return;
+            if (!puedeConfirmarRecepcionEnRuta(route)) {
+                showToast('Solo encargados de ' + route.destinoNombre + ' o administradores pueden confirmar la recepción.', 'error'); return;
             }
-
-            if (!confirm(`¿Confirmar recepción física de la orden ${ruta.folio} en ${ruta.destinoNombre}?`)) return;
-
-            if (ruta.moverInventario && ruta.tipo === 'Traspaso de Inventario') {
-                let existencias = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || [];
-                (ruta.items || []).forEach(it => {
-                    if (it.tipo !== 'Producto') return;
-                    const cantSolicitada = parseInt(it.cantidad) || 0;
-                    if (cantSolicitada <= 0) return;
-
-                    const idxOrigen = existencias.findIndex(e =>
-                        (e.sucursalId || 'SUC-001') === ruta.origenId && coincideItemExistencia(e, it)
-                    );
-
-                    if (idxOrigen !== -1) {
-                        const actualOrig = parseInt(existencias[idxOrigen].cantidad) || 0;
-                        const cantReal = Math.min(actualOrig, cantSolicitada);
-                        if (cantReal <= 0) return;
-
-                        existencias[idxOrigen].cantidad = actualOrig - cantReal;
-
-                        const idxDestino = existencias.findIndex(e =>
-                            (e.sucursalId || 'SUC-001') === ruta.destinoId && coincideItemExistencia(e, it)
-                        );
-
-                        if (idxDestino !== -1) {
-                            existencias[idxDestino].cantidad = (parseInt(existencias[idxDestino].cantidad) || 0) + cantReal;
-                        } else {
-                            const { id: _oldId, ...restoItem } = existencias[idxOrigen];
-                            existencias.push({
-                                ...restoItem,
-                                id: `EXIST_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                                sucursalId: ruta.destinoId,
-                                sucursalNombre: ruta.destinoNombre,
-                                cantidad: cantReal
-                            });
-                        }
-                        registrarAuditoriaRuta(`Traspaso ${ruta.folio}: ${it.codigo || it.descripcion} (${cantReal} pzs) de ${ruta.origenNombre} a ${ruta.destinoNombre}`);
-                    }
-                });
-                localStorage.setItem('opti_betesda_existencias', JSON.stringify(existencias));
-            }
-
-            const ahoraISO = obtenerTimestampLocalISO();
-            const usuarioReceptor = currentUser ? currentUser.user : 'Admin';
-            ruta.estatus = 'Recibido';
-            ruta.fechaRecepcion = new Date().toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
-            ruta.fechaRecepcionISO = ahoraISO;
-            ruta.recibidoPor = usuarioReceptor;
-
-            if (ruta.tipo === 'Envío RX a Taller Matriz') {
-                ruta.fechaRecepcionMatriz = ahoraISO;
-                ruta.recibidoMatrizPor = usuarioReceptor;
-            } else if (ruta.tipo === 'Retorno Trabajo Terminado') {
-                ruta.fechaRecepcionSucursal = ahoraISO;
-                ruta.recibidoSucursalPor = usuarioReceptor;
-            }
-
-            localStorage.setItem('opti_betesda_rutas', JSON.stringify(rutasDB));
-            sincronizarEstadoVentasTallerPorRuta(ruta, 'Recibido');
-
-            if (ruta.tipo === 'Envío RX a Taller Matriz') {
-                registrarEventoBitacoraEnNotas(ruta, `3. Aceptado / Recibido en Matriz (${ruta.folio})`, 4, usuarioReceptor, 'Matriz');
-            } else if (ruta.tipo === 'Retorno Trabajo Terminado') {
-                registrarEventoBitacoraEnNotas(ruta, `7. Aceptado / Recibido en Sucursal (${ruta.folio})`, 8, usuarioReceptor, ruta.destinoNombre);
-            }
-
-            registrarAuditoriaRuta(`Confirmó recepción de ruta ${ruta.folio} en ${ruta.destinoNombre}`);
-            actualizarEstadisticasRutas();
-            renderRutas();
-            showToast(`Recepción de ${ruta.folio} confirmada con éxito`, "success");
+            if (!confirm('¿Confirmar recepción física de la orden ' + route.folio + ' en ' + route.destinoNombre + '?')) return;
+            try {
+                await apiRequest('/api/routes/' + encodeURIComponent(id) + '/status', { method: 'PATCH', body: JSON.stringify({ estatus: 'Recibido' }) });
+                await cargarDatosRutas();
+                showToast('Recepción de ' + route.folio + ' confirmada con éxito', 'success');
+            } catch (error) { showToast(error.message || 'No se pudo confirmar la recepción.', 'error'); }
         }
 
         function imprimirManifiestoRuta(id) {
@@ -1965,16 +1556,7 @@
             area.classList.add('hidden');
         }
 
-        function registrarAuditoriaRuta(detalle) {
-            const auditoria = JSON.parse(localStorage.getItem('opti_betesda_auditoria')) || [];
-            auditoria.push({
-                fecha: new Date().toLocaleString('es-MX'),
-                usuario: currentUser ? currentUser.user : 'Admin',
-                modulo: 'Rutas y Traslados',
-                accion: detalle
-            });
-            localStorage.setItem('opti_betesda_auditoria', JSON.stringify(auditoria));
-        }
+        function registrarAuditoriaRuta() { /* Los movimientos se auditan en el backend al confirmar la transacción. */ }
 
         function showToast(msg, type = "success") {
             const t = document.getElementById('toast');

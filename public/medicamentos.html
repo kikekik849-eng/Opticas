@@ -384,38 +384,16 @@
     </div>
 
     <script>
-        const TALLER_MATRIZ = { id: 'SUC-001', nombre: 'Matriz' };
-        const KEY_MEDS = 'opti_betesda_medicamentos';
-        const KEY_ESTADO_SUC = 'opti_betesda_medicamentos_sucursal';
-        const KEY_VENTAS_MEDS = 'opti_betesda_ventas_medicamentos';
-
-        const MODULOS_SISTEMA = [
-            'index.html',
-            'catalogo_micas.html',
-            'servicios.html',
-            'inventario.html',
-            'etiquetado.html',
-            'existencias.html',
-            'entrada_directa.html',
-            'ventas.html',
-            'taller.html',
-            'sucursales.html',
-            'rutas.html',
-            'historial.html',
-            'loggin.html',
-            'medicamentos.html',
-            'auditoria_operativa.html'
-        ];
-
-        let defaultAdmin = {
-            user: 'Admin',
-            pass: 'Alex150515',
-            role: 'Administrador General',
-            accesoGlobalSucursales: true,
-            sucursalId: 'ALL',
-            sucursalNombre: 'Todas las Sucursales',
-            modulos: [...MODULOS_SISTEMA]
-        };
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, {
+                credentials: 'same-origin',
+                ...options,
+                headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+            });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || `Error HTTP ${response.status}`);
+            return body;
+        }
 
         function escapeHTML(str) {
             return String(str ?? '')
@@ -446,40 +424,11 @@
         }
 
         function obtenerModulosPermitidosUsuario(userObj) {
-            if (!userObj) return [];
-            if (esAdminPrincipalSistema(userObj)) {
-                return Array.isArray(userObj.modulos) && userObj.modulos.length > 0
-                    ? [...userObj.modulos]
-                    : [...MODULOS_SISTEMA];
-            }
             return Array.isArray(userObj.modulos) ? [...userObj.modulos] : [];
         }
 
-        function obtenerSucursalesEliminadas() {
-            const raw = JSON.parse(localStorage.getItem('opti_betesda_sucursales_eliminadas'));
-            if (!Array.isArray(raw)) return new Set();
-            return new Set(raw.map(x => String(x || '').trim().toUpperCase()).filter(Boolean));
-        }
-
         function obtenerSucursales() {
-            const eliminadas = obtenerSucursalesEliminadas();
-            let saved = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-            if (!Array.isArray(saved) || saved.length === 0) {
-                const inicial = [{ ...TALLER_MATRIZ }];
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(inicial));
-                return inicial;
-            }
-            const filtradas = saved.filter(s => {
-                if (!s) return false;
-                const idUpper = String(s.id || '').trim().toUpperCase();
-                const claveUpper = String(s.clave || '').trim().toUpperCase();
-                if (idUpper === TALLER_MATRIZ.id) return true;
-                return !eliminadas.has(idUpper) && (!claveUpper || !eliminadas.has(claveUpper));
-            });
-            if (!filtradas.some(s => s.id === TALLER_MATRIZ.id)) {
-                filtradas.unshift({ ...TALLER_MATRIZ });
-            }
-            return filtradas;
+            return sucursalesDB;
         }
 
         function obtenerSucursalAsignadaUsuario(userObj, sucursales) {
@@ -501,25 +450,17 @@
             const sucursales = obtenerSucursales();
             if (userObj && !tieneAccesoGlobalSucursales(userObj)) {
                 const asignada = obtenerSucursalAsignadaUsuario(userObj, sucursales);
-                if (asignada) {
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    return asignada;
-                }
+                if (asignada) return asignada;
             }
-            const savedId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa');
-            const found = sucursales.find(s => s.id === savedId);
-            const elegida = found || sucursales[0] || { ...TALLER_MATRIZ };
-            sessionStorage.setItem('opti_betesda_sucursal_activa', elegida.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', elegida.id);
-            return elegida;
+            return sucursales.find(s => s.id === sucursalActiva?.id) || sucursales[0] || null;
         }
 
         let currentUser = null;
-        let sucursalActiva = obtenerSucursalActiva(null);
-        let sucursalesDB = obtenerSucursales();
-        let medicamentosDB = JSON.parse(localStorage.getItem(KEY_MEDS) || '[]');
-        let estadosSucursalDB = JSON.parse(localStorage.getItem(KEY_ESTADO_SUC) || '{}');
+        let sucursalesDB = [];
+        let sucursalActiva = null;
+        let medicamentosDB = [];
+        let estadosSucursalDB = {};
+        let ventasMedDB = [];
         let sidebarTimer = null;
 
         function estaActivoEnSucursal(medId, sucId = sucursalActiva.id, fallbackActivo = true) {
@@ -539,10 +480,6 @@
 
         window.onload = function() {
             checkSession();
-            renderSelectorSucursal();
-            poblarSelectSucursalesReporte();
-            aplicarInterfazSucursal();
-            renderTodoMedicamentos();
         };
 
         function poblarSelectSucursalesReporte() {
@@ -622,11 +559,9 @@
             const found = sucursalesDB.find(s => s.id === nuevaId);
             if (!found) return;
             sucursalActiva = found;
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
             aplicarInterfazSucursal();
+            cargarMedicamentos();
             poblarSelectSucursalesReporte();
-            renderTodoMedicamentos();
             showToast(`Sucursal activa: ${sucursalActiva.nombre}`, 'info');
         }
 
@@ -658,46 +593,38 @@
             });
         }
 
-        function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    const synced = freshUsers.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (synced) {
-                        currentUser = { ...currentUser, ...synced };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                    }
-                }
-
+        async function checkSession() {
+            try {
+                const result = await apiRequest('/api/auth/me');
+                currentUser = result.user;
+                sucursalesDB = Array.isArray(currentUser.sucursales) ? currentUser.sucursales : [];
+                sucursalActiva = obtenerSucursalAsignadaUsuario(currentUser, sucursalesDB)
+                    || sucursalesDB.find(s => s.id === sucursalActiva?.id)
+                    || sucursalesDB[0] || null;
                 const currentPage = window.location.pathname.split('/').pop() || 'medicamentos.html';
                 const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-
-                if (!esAdminPrincipalSistema(currentUser) && !permitidos.includes(currentPage)) {
-                    if (permitidos.length > 0) {
-                        window.location.href = permitidos[0];
-                    } else {
-                        logout();
-                        showToast('Tu usuario no tiene módulos asignados.', 'error');
-                    }
+                if (!permitidos.includes(currentPage)) {
+                    if (permitidos.length) window.location.replace(permitidos[0]);
+                    else await logout();
                     return;
                 }
-
+                if (!sucursalActiva) throw new Error('Tu usuario no tiene una sucursal activa asignada.');
                 renderSelectorSucursal();
                 poblarSelectSucursalesReporte();
                 aplicarInterfazSucursal();
-
                 document.getElementById('loginScreen').classList.add('hidden');
                 document.getElementById('appContainer').classList.remove('hidden');
                 if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
                 if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
                 aplicarPermisosMenu();
                 startSidebarTimer();
-            } else {
+                await cargarMedicamentos();
+            } catch (error) {
                 currentUser = null;
+                sucursalesDB = [];
                 document.getElementById('loginScreen').classList.remove('hidden');
                 document.getElementById('appContainer').classList.add('hidden');
+                if (error.message !== 'Inicia sesión para continuar.') showToast(error.message, 'error');
             }
         }
 
@@ -712,37 +639,38 @@
             });
         }
 
-        function handleLogin() {
-            const usersDB = JSON.parse(localStorage.getItem('opti_betesda_users')) || [defaultAdmin];
-            const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
-                found = { ...defaultAdmin };
-            }
-            if (found) {
-                currentUser = { ...found };
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                checkSession();
-                renderTodoMedicamentos();
+        async function handleLogin() {
+            const username = document.getElementById('loginUser').value.trim();
+            const password = document.getElementById('loginPass').value;
+            try {
+                await apiRequest('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+                await checkSession();
                 showToast('Bienvenido', 'success');
-            } else {
-                showToast('Usuario o contraseña incorrectos', 'error');
-            }
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
-        function logout() {
-            sessionStorage.removeItem('opti_betesda_session');
-            checkSession();
+        async function logout() {
+            try { await apiRequest('/api/auth/logout', { method: 'POST' }); } catch (_) {}
+            currentUser = null;
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('appContainer').classList.add('hidden');
         }
 
         function guardarTodoCatalogo() {
-            localStorage.setItem(KEY_MEDS, JSON.stringify(medicamentosDB));
-            localStorage.setItem(KEY_ESTADO_SUC, JSON.stringify(estadosSucursalDB));
             renderTodoMedicamentos();
         }
 
-        function saveMedicamento() {
+        async function cargarMedicamentos() {
+            if (!sucursalActiva) return;
+            try {
+                const result = await apiRequest(`/api/medications?sucursalId=${encodeURIComponent(sucursalActiva.id)}`);
+                medicamentosDB = result.medicamentos || [];
+                estadosSucursalDB[sucursalActiva.id] = Object.fromEntries(medicamentosDB.map(m => [m.id, Boolean(m.activo)]));
+                renderTodoMedicamentos();
+            } catch (error) { showToast(error.message, 'error'); }
+        }
+
+        async function saveMedicamento() {
             const id = document.getElementById('medId').value || ('MED-' + Date.now());
             const nombre = document.getElementById('medNombre').value.trim();
             const presentacion = document.getElementById('medPresentacion').value.trim();
@@ -754,22 +682,18 @@
                 return;
             }
 
-            const itemCompartido = { id, nombre, presentacion, precioVenta };
-            const idx = medicamentosDB.findIndex(m => m.id === id);
-            if (idx >= 0) {
-                medicamentosDB[idx] = itemCompartido;
-                establecerEstadoSucursal(id, activoSucursal, sucursalActiva.id);
-                showToast('Catálogo compartido actualizado', 'success');
-            } else {
-                medicamentosDB.push(itemCompartido);
-                obtenerSucursales().forEach(s => {
-                    establecerEstadoSucursal(id, s.id === sucursalActiva.id ? activoSucursal : true, s.id);
+            try {
+                const payload = { nombre, presentacion, precioVenta, sucursalId: sucursalActiva.id, activo: activoSucursal };
+                const result = await apiRequest(id ? `/api/medications/${encodeURIComponent(id)}` : '/api/medications', {
+                    method: id ? 'PUT' : 'POST', body: JSON.stringify(payload)
                 });
-                showToast('Medicamento agregado al catálogo compartido', 'success');
-            }
-
-            resetMedForm();
-            guardarTodoCatalogo();
+                await apiRequest(`/api/medications/${encodeURIComponent(result.medicamento.id)}/status`, {
+                    method: 'PATCH', body: JSON.stringify({ sucursalId: sucursalActiva.id, activo: activoSucursal })
+                });
+                resetMedForm();
+                await cargarMedicamentos();
+                showToast(id ? 'Catálogo compartido actualizado' : 'Medicamento agregado al catálogo compartido', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function editMedicamento(id) {
@@ -794,11 +718,15 @@
             document.getElementById('btnCancelMed').classList.add('hidden');
         }
 
-        function toggleMedicamentoSucursal(medId, estado) {
+        async function toggleMedicamentoSucursal(medId, estado) {
             const m = medicamentosDB.find(x => x.id === medId);
             if (!m) return;
-            establecerEstadoSucursal(medId, Boolean(estado), sucursalActiva.id);
-            guardarTodoCatalogo();
+            try {
+                await apiRequest(`/api/medications/${encodeURIComponent(medId)}/status`, {
+                    method: 'PATCH', body: JSON.stringify({ sucursalId: sucursalActiva.id, activo: Boolean(estado) })
+                });
+                await cargarMedicamentos();
+            } catch (error) { showToast(error.message, 'error'); return; }
             showToast(
                 estado
                     ? `"${m.nombre}" activado en ${sucursalActiva.nombre}`
@@ -807,12 +735,14 @@
             );
         }
 
-        function setAllMedicamentosSucursal(estado) {
+        async function setAllMedicamentosSucursal(estado) {
             if (!medicamentosDB.length) return;
-            medicamentosDB.forEach(m => {
-                establecerEstadoSucursal(m.id, Boolean(estado), sucursalActiva.id);
-            });
-            guardarTodoCatalogo();
+            try {
+                for (const m of medicamentosDB) await apiRequest(`/api/medications/${encodeURIComponent(m.id)}/status`, {
+                    method: 'PATCH', body: JSON.stringify({ sucursalId: sucursalActiva.id, activo: Boolean(estado) })
+                });
+                await cargarMedicamentos();
+            } catch (error) { showToast(error.message, 'error'); return; }
             showToast(
                 estado
                     ? `Todos los medicamentos activados en ${sucursalActiva.nombre}`
@@ -821,15 +751,14 @@
             );
         }
 
-        function deleteMedicamento(id) {
-            medicamentosDB = medicamentosDB.filter(m => m.id !== id);
-            Object.keys(estadosSucursalDB).forEach(sucId => {
-                if (estadosSucursalDB[sucId] && id in estadosSucursalDB[sucId]) {
-                    delete estadosSucursalDB[sucId][id];
-                }
-            });
-            guardarTodoCatalogo();
-            showToast('Medicamento eliminado del catálogo compartido', 'info');
+        async function deleteMedicamento(id) {
+            try {
+                const result = await apiRequest(`/api/medications/${encodeURIComponent(id)}`, {
+                    method: 'DELETE', body: JSON.stringify({ sucursalId: sucursalActiva.id })
+                });
+                await cargarMedicamentos();
+                showToast(result.deactivated ? 'Medicamento inactivado porque tiene movimientos' : 'Medicamento eliminado del catálogo', 'info');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function renderKPIs() {
@@ -891,7 +820,7 @@
             if (Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
         }
 
-        function renderReporte() {
+        async function renderReporte() {
             const inicio = document.getElementById('fechaInicio')?.value || '';
             const fin = document.getElementById('fechaFin')?.value || '';
             const puedeGlobal = !currentUser || tieneAccesoGlobalSucursales(currentUser);
@@ -899,17 +828,16 @@
                 ? (document.getElementById('filtroSucursalReporte')?.value || 'ALL')
                 : sucursalActiva.id;
             const medId = document.getElementById('filtroMedicamento')?.value || 'ALL';
-            const ventasMed = JSON.parse(localStorage.getItem(KEY_VENTAS_MEDS) || '[]');
-
-            const filas = ventasMed.filter(v => {
-                if (v.cancelada) return false;
-                const dia = String(v.fecha || '').slice(0, 10);
-                if (inicio && dia < inicio) return false;
-                if (fin && dia > fin) return false;
-                if (sucFiltro !== 'ALL' && String(v.sucursalId || '') !== sucFiltro) return false;
-                if (medId !== 'ALL' && v.medicamentoId !== medId) return false;
-                return true;
-            });
+            const params = new URLSearchParams({ sucursalId: sucFiltro, medicamentoId: medId });
+            if (inicio) params.set('desde', inicio);
+            if (fin) params.set('hasta', fin);
+            let filas = [];
+            try {
+                const result = await apiRequest(`/api/medications/sales?${params}`);
+                filas = result.ventas || [];
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
 
             const totalUnidades = filas.reduce((sum, item) => sum + Number(item.cantidad || 0), 0);
             const totalMonto = filas.reduce((sum, item) => sum + Number(item.subtotal || 0), 0);

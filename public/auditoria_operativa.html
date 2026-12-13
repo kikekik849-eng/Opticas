@@ -454,25 +454,20 @@
             }
         ];
 
-        const STORAGE_REPORTES_KEY = 'opti_betesda_auditorias_edificio_v2';
-
-        let defaultAdmin = {
-            user: 'Admin',
-            pass: 'Alex150515',
-            role: 'Administrador General',
-            accesoGlobalSucursales: true,
-            sucursalId: 'TODAS',
-            modulos: ALL_MODULES
-        };
-
-        let storedUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-        let usersDB = (storedUsers && storedUsers.length > 0) ? storedUsers : [defaultAdmin];
-        let sucursalesDB = JSON.parse(localStorage.getItem('opti_betesda_sucursales')) || [
-            { id: 'SUC-001', clave: 'SUC-001', nombre: 'Matriz', esMatriz: true, estatus: 'Activa' }
-        ];
-        let sucursalActivaId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa') || 'SUC-001';
+        let usersDB = [];
+        let sucursalesDB = [];
+        let sucursalActivaId = '';
         let currentUser = null;
+        let reportesDB = [];
         let sidebarTimer = null;
+
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, { credentials: 'same-origin', ...options,
+                headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || `Error HTTP ${response.status}`);
+            return body;
+        }
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
@@ -510,18 +505,10 @@
         }
 
         // Solo el usuario principal 'Admin' tiene bypass total de módulos
-        function esAdminPrincipalSistema(userObj) {
-            if (!userObj) return false;
-            return String(userObj.user || '').trim().toLowerCase() === 'admin';
-        }
+        function esAdminPrincipalSistema(userObj) { return Boolean(userObj?.accesoGlobalSucursales); }
 
         function obtenerModulosPermitidosUsuario(userObj) {
             if (!userObj) return [];
-            if (esAdminPrincipalSistema(userObj)) {
-                return Array.isArray(userObj.modulos) && userObj.modulos.length > 0
-                    ? [...userObj.modulos]
-                    : [...ALL_MODULES];
-            }
             return Array.isArray(userObj.modulos) ? [...userObj.modulos] : [];
         }
 
@@ -546,36 +533,6 @@
             return esSucursalMatriz(sucAsignada);
         }
 
-        function sincronizarModulosAdminPrincipal(userObj) {
-            if (!userObj || !esAdminPrincipalSistema(userObj)) return userObj;
-            const modulosActuales = Array.isArray(userObj.modulos) ? userObj.modulos : [];
-            const faltantes = ALL_MODULES.filter(m => !modulosActuales.includes(m));
-            if (faltantes.length > 0) {
-                userObj.modulos = [...modulosActuales, ...faltantes];
-            }
-            userObj.accesoGlobalSucursales = true;
-
-            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-            if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                let huboCambio = false;
-                usersDB = freshUsers.map(u => {
-                    if (esAdminPrincipalSistema(u)) {
-                        const baseMods = Array.isArray(u.modulos) ? u.modulos : [];
-                        const extra = ALL_MODULES.filter(m => !baseMods.includes(m));
-                        if (extra.length > 0 || u.accesoGlobalSucursales !== true) {
-                            huboCambio = true;
-                            return { ...u, accesoGlobalSucursales: true, modulos: [...baseMods, ...extra] };
-                        }
-                    }
-                    return u;
-                });
-                if (huboCambio) {
-                    localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-                }
-            }
-            return userObj;
-        }
-
         function obtenerSucursalAsignadaUsuario(userObj) {
             if (!userObj) return null;
             const rawId = userObj.sucursalId || userObj.sucursal_id || userObj.sucursal || userObj.sucursalNombre || '';
@@ -592,20 +549,26 @@
             return sucursalesDB.find(s => s.id === id || s.clave === id) || sucursalesDB[0] || { id: 'SUC-001', clave: 'SUC-001', nombre: 'Matriz', esMatriz: true };
         }
 
-        window.onload = function() {
-            const savedSuc = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-            if (Array.isArray(savedSuc) && savedSuc.length > 0) sucursalesDB = savedSuc;
-
-            checkSession();
-            renderSelectoresSucursal();
+        window.onload = async function() {
             renderChecklist();
             document.getElementById('audFechaReporte').value = fechaHoyISO();
-            if (currentUser && document.getElementById('audResponsable')) {
-                document.getElementById('audResponsable').value = currentUser.user || '';
-            }
+            try { await cargarDatosAuditoria(); }
+            catch (_) { document.getElementById('loginScreen').classList.remove('hidden'); document.getElementById('appContainer').classList.add('hidden'); }
             actualizarContadoresEnVivo();
-            renderizarReportesGuardados();
         };
+
+        async function cargarDatosAuditoria() {
+            const { user } = await apiRequest('/api/auth/me');
+            currentUser = user;
+            sucursalesDB = user.sucursales || [];
+            const assigned = obtenerSucursalAsignadaUsuario(currentUser);
+            sucursalActivaId = assigned || sucursalesDB[0]?.id || '';
+            const query = currentUser.accesoGlobalSucursales ? '' : `?sucursalId=${encodeURIComponent(sucursalActivaId)}`;
+            reportesDB = (await apiRequest('/api/operational-audits' + query)).reportes || [];
+            checkSession(); renderSelectoresSucursal();
+            if (document.getElementById('audResponsable')) document.getElementById('audResponsable').value = currentUser.user || '';
+            renderizarReportesGuardados();
+        }
 
         function startSidebarTimer() {
             clearTimeout(sidebarTimer);
@@ -637,54 +600,24 @@
         }
 
         function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    usersDB = freshUsers;
-                    const synced = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (synced) {
-                        currentUser = { ...currentUser, ...synced };
-                    }
-                }
-
-                currentUser = sincronizarModulosAdminPrincipal(currentUser);
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-
-                if (!tieneAccesoGlobalSucursales(currentUser)) {
-                    const asignadaId = obtenerSucursalAsignadaUsuario(currentUser);
-                    if (asignadaId) {
-                        sucursalActivaId = asignadaId;
-                        localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                        sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-                    }
-                }
-
-                const currentPage = window.location.pathname.split('/').pop() || 'auditoria_operativa.html';
-                const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-                if (!esAdminPrincipalSistema(currentUser) && !permitidos.includes(currentPage)) {
-                    if (permitidos.length > 0) {
-                        window.location.href = permitidos[0];
-                    } else {
-                        logout();
-                        showToast('Tu usuario no tiene módulos asignados.', 'error');
-                    }
-                    return;
-                }
-
-                document.getElementById('loginScreen').classList.add('hidden');
-                document.getElementById('appContainer').classList.remove('hidden');
-                document.getElementById('navUserName').textContent = currentUser.user;
-                document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
-
-                aplicarPermisosMenu();
-                startSidebarTimer();
-            } else {
-                currentUser = null;
+            if (!currentUser) {
                 document.getElementById('loginScreen').classList.remove('hidden');
                 document.getElementById('appContainer').classList.add('hidden');
+                return;
             }
+            const page = window.location.pathname.split('/').pop() || 'auditoria_operativa.html';
+            const allowed = obtenerModulosPermitidosUsuario(currentUser);
+            if (!esAdminPrincipalSistema(currentUser) && !allowed.includes(page)) {
+                if (allowed.length) window.location.href = allowed[0];
+                else showToast('Tu usuario no tiene módulos asignados.', 'error');
+                return;
+            }
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('appContainer').classList.remove('hidden');
+            document.getElementById('navUserName').textContent = currentUser.user;
+            document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
+            aplicarPermisosMenu();
+            startSidebarTimer();
         }
 
         // Respeta estrictamente los módulos permitidos aunque tenga acceso global a sucursales
@@ -698,37 +631,17 @@
             });
         }
 
-        function handleLogin() {
-            const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-            if (Array.isArray(freshUsers) && freshUsers.length > 0) usersDB = freshUsers;
-            const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
-                found = { ...defaultAdmin };
-                if (!usersDB.some(x => String(x.user).toLowerCase() === 'admin')) {
-                    usersDB.unshift(found);
-                    localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-                }
-            }
-
-            if (found) {
-                currentUser = sincronizarModulosAdminPrincipal({ ...found });
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                checkSession();
-                renderSelectoresSucursal();
-                if (document.getElementById('audResponsable')) {
-                    document.getElementById('audResponsable').value = currentUser.user || '';
-                }
-                renderizarReportesGuardados();
+        async function handleLogin() {
+            try {
+                await apiRequest('/api/auth/login', {method:'POST', body:JSON.stringify({username:document.getElementById('loginUser').value.trim(), password:document.getElementById('loginPass').value})});
+                await cargarDatosAuditoria();
                 showToast('Bienvenido', 'success');
-            } else {
-                showToast('Usuario o contraseña incorrectos', 'error');
-            }
+            } catch (error) { showToast(error.message || 'Usuario o contraseña incorrectos', 'error'); }
         }
 
-        function logout() {
-            sessionStorage.removeItem('opti_betesda_session');
+        async function logout() {
+            try { await apiRequest('/api/auth/logout', {method:'POST'}); } catch (_) {}
+            currentUser = null;
             checkSession();
         }
 
@@ -797,8 +710,6 @@
                 return;
             }
             sucursalActivaId = nuevaId;
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActivaId);
             renderSelectoresSucursal();
             renderizarReportesGuardados();
         }
@@ -938,7 +849,7 @@
             }));
         }
 
-        function guardarReporteAuditoria() {
+        async function guardarReporteAuditoria() {
             const sucId = document.getElementById('audSucursalSelect').value || sucursalActivaId;
             const sucObj = getSucursalById(sucId);
             const fecha = document.getElementById('audFechaReporte').value;
@@ -980,76 +891,37 @@
                 secciones: secciones
             };
 
-            const existentes = JSON.parse(localStorage.getItem(STORAGE_REPORTES_KEY)) || [];
-            existentes.unshift(reporte);
-            localStorage.setItem(STORAGE_REPORTES_KEY, JSON.stringify(existentes));
-
             try {
-                const aud = JSON.parse(localStorage.getItem('opti_betesda_auditoria')) || [];
-                aud.unshift({
-                    id: reporte.id,
-                    fecha: new Date().toLocaleDateString('es-MX'),
-                    hora: reporte.horaRegistro,
-                    usuario: currentUser ? currentUser.user : responsable,
-                    sucursalId: sucObj.id,
-                    sucursalNombre: sucObj.nombre,
-                    modulo: 'Auditoría Operativa',
-                    accion: 'Reporte Guardado (Pendiente de Revisar)',
-                    detalle: `${reporte.folio} (${fecha}, ${turno}) • Revisados: ${totalRevisados}, Orden: ${totalBien}, Obs: ${totalObs}, Fallas: ${totalFalla}`
-                });
-                localStorage.setItem('opti_betesda_auditoria', JSON.stringify(aud));
-            } catch (e) {}
-
-            showToast(`Reporte ${reporte.folio} guardado como Pendiente de revisar`, 'success');
-            limpiarFormularioAuditoria();
-            renderizarReportesGuardados();
+                const result = await apiRequest('/api/operational-audits', {method:'POST', body:JSON.stringify({sucursalId:sucObj.id,fecha,turno,responsable,notasGenerales,secciones})});
+                reportesDB.unshift(result.reporte);
+                showToast(`Reporte ${result.reporte.folio} guardado como Pendiente de revisar`, 'success');
+                limpiarFormularioAuditoria(); renderizarReportesGuardados();
+            } catch (error) { showToast(error.message || 'No se pudo guardar el reporte', 'error'); }
         }
 
-        function marcarReporteComoRevisado(id) {
+        async function marcarReporteComoRevisado(id) {
             if (!puedeValidarReporte(currentUser)) {
                 showToast('Solo un administrador o encargado de Matriz puede marcar como revisado.', 'error');
                 return;
             }
 
-            const todos = JSON.parse(localStorage.getItem(STORAGE_REPORTES_KEY)) || [];
-            const idx = todos.findIndex(r => r.id === id);
-            if (idx === -1) return;
-
-            const validador = currentUser?.user || 'Administrador';
-            const fechaRev = `${fechaHoyISO()} ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`;
-            todos[idx].revisionEstado = 'REVISADO';
-            todos[idx].revisadoPor = validador;
-            todos[idx].fechaRevision = fechaRev;
-
-            localStorage.setItem(STORAGE_REPORTES_KEY, JSON.stringify(todos));
-
+            const found = reportesDB.find(r => String(r.id) === String(id));
+            if (!found) return;
             try {
-                const aud = JSON.parse(localStorage.getItem('opti_betesda_auditoria')) || [];
-                aud.unshift({
-                    id: 'REV-VAL-' + Date.now(),
-                    fecha: new Date().toLocaleDateString('es-MX'),
-                    hora: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
-                    usuario: validador,
-                    sucursalId: todos[idx].sucursalId,
-                    sucursalNombre: todos[idx].sucursalNombre,
-                    modulo: 'Auditoría Operativa',
-                    accion: 'Reporte Marcado como Revisado',
-                    detalle: `${todos[idx].folio} validado por ${validador}`
-                });
-                localStorage.setItem('opti_betesda_auditoria', JSON.stringify(aud));
-            } catch (e) {}
-
-            showToast(`Reporte ${todos[idx].folio} marcado como Revisado`, 'success');
-            renderizarReportesGuardados();
+                await apiRequest(`/api/operational-audits/${encodeURIComponent(id)}/review`, {method:'PATCH'});
+                found.revisionEstado='REVISADO'; found.revisadoPor=currentUser?.user || '';
+                showToast(`Reporte ${found.folio} marcado como Revisado`, 'success');
+                renderizarReportesGuardados();
 
             const modal = document.getElementById('modalVerReporte');
             if (modal && !modal.classList.contains('hidden')) {
                 verReporteModal(id);
             }
+            } catch (error) { showToast(error.message || 'No se pudo revisar el reporte', 'error'); }
         }
 
         function obtenerReportesFiltrados() {
-            const todos = JSON.parse(localStorage.getItem(STORAGE_REPORTES_KEY)) || [];
+            const todos = reportesDB;
             const puedeVerTodas = !currentUser || tieneAccesoGlobalSucursales(currentUser);
             const sucFiltro = puedeVerTodas ? (document.getElementById('filtroSucursalReportes')?.value || 'TODAS') : sucursalActivaId;
             const revFiltro = document.getElementById('filtroEstadoRevision')?.value || 'TODOS';
@@ -1159,8 +1031,7 @@
         }
 
         function buscarReportePorId(id) {
-            const todos = JSON.parse(localStorage.getItem(STORAGE_REPORTES_KEY)) || [];
-            return todos.find(r => r.id === id) || null;
+            return reportesDB.find(r => String(r.id) === String(id)) || null;
         }
 
         function etiquetaEstado(estado) {

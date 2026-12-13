@@ -172,8 +172,13 @@
                             </div>
 
                             <div>
-                                <label class="block text-[11px] font-bold text-betesda-green uppercase mb-1">Contraseña</label>
-                                <input type="text" id="inputPass" required placeholder="Contraseña de acceso..." class="bg-white border-2 border-betesda-lightgreen text-xs rounded-xl block w-full p-2.5 font-medium">
+                                <label class="block text-[11px] font-bold text-betesda-green uppercase mb-1">Nombre completo (opcional)</label>
+                                <input type="text" id="inputNombre" maxlength="160" placeholder="Nombre de la persona" class="bg-white border-2 border-betesda-lightgreen text-xs rounded-xl block w-full p-2.5 font-medium">
+                            </div>
+
+                            <div>
+                                <label id="passwordLabel" class="block text-[11px] font-bold text-betesda-green uppercase mb-1">Contraseña</label>
+                                <input type="password" id="inputPass" required minlength="12" autocomplete="new-password" placeholder="Mínimo 12 caracteres..." class="bg-white border-2 border-betesda-lightgreen text-xs rounded-xl block w-full p-2.5 font-medium">
                             </div>
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -254,7 +259,7 @@
                                     <tr>
                                         <th class="p-2.5 rounded-l-xl">Usuario / Rol</th>
                                         <th class="p-2.5">Sucursal</th>
-                                        <th class="p-2.5">Contraseña</th>
+                                        <th class="p-2.5">Estado</th>
                                         <th class="p-2.5 text-center">Módulos</th>
                                         <th class="p-2.5 text-right rounded-r-xl">Acciones</th>
                                     </tr>
@@ -275,579 +280,98 @@
     </div>
 
     <script>
-        const TALLER_MATRIZ = { id: 'SUC-001', nombre: 'Matriz' };
+        const MODULOS_SISTEMA = ['index.html','catalogo_micas.html','servicios.html','inventario.html','etiquetado.html','existencias.html','entrada_directa.html','ventas.html','taller.html','sucursales.html','rutas.html','historial.html','loggin.html','medicamentos.html','auditoria_operativa.html'];
+        let currentUser = null, sucursalesDB = [], usersDB = [], rolesDB = [], sucursalActiva = null, editingUserId = null, sidebarTimer = null;
+        const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const tieneAccesoGlobalSucursales = u => !!u && (u.accesoGlobalSucursales === true || u.sucursalId === 'ALL');
+        const obtenerModulosPermitidosUsuario = u => Array.isArray(u?.modulos) ? u.modulos : [];
 
-        const MODULOS_SISTEMA = [
-            'index.html',
-            'catalogo_micas.html',
-            'servicios.html',
-            'inventario.html',
-            'etiquetado.html',
-            'existencias.html',
-            'entrada_directa.html',
-            'ventas.html',
-            'taller.html',
-            'sucursales.html',
-            'rutas.html',
-            'historial.html',
-            'loggin.html',
-            'medicamentos.html',
-            'auditoria_operativa.html'
-        ];
-
-        let defaultAdmin = { 
-            user: 'Admin', 
-            pass: 'Alex150515', 
-            role: 'Administrador General',
-            accesoGlobalSucursales: true,
-            sucursalId: 'ALL',
-            sucursalNombre: 'Todas las Sucursales',
-            modulos: [...MODULOS_SISTEMA] 
-        };
-
-        function escapeHTML(str) {
-            return String(str ?? '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
+        async function api(path, options = {}) {
+            const response = await fetch(path, {...options, credentials:'same-origin', headers:{'Content-Type':'application/json', ...(options.headers || {})}});
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) { if (response.status === 401) mostrarLogin(); throw new Error(body.error || ('Error ' + response.status)); }
+            return body;
         }
-
-        // Alcance de sucursales (NO otorga automáticamente todos los módulos)
-        function tieneAccesoGlobalSucursales(userObj) {
-            if (!userObj) return false;
-            if (String(userObj.user || '').trim().toLowerCase() === 'admin') return true;
-            if (userObj.accesoGlobalSucursales === true) return true;
-            if (String(userObj.sucursalId || '').trim().toUpperCase() === 'ALL') return true;
-            const r = String(userObj.role || '').trim().toLowerCase();
-            return r.includes('administrador general');
+        window.addEventListener('load', iniciar);
+        async function iniciar() {
+            try { const result = await api('/api/auth/me'); currentUser = result.user; await cargarDatosPantalla(); mostrarAplicacion(); }
+            catch (_) { mostrarLogin(); }
         }
-
-        // Solo el usuario principal 'Admin' tiene bypass total de módulos si no se restringe manualmente
-        function esAdminPrincipalSistema(userObj) {
-            if (!userObj) return false;
-            return String(userObj.user || '').trim().toLowerCase() === 'admin';
+        async function cargarDatosPantalla() {
+            const results = await Promise.all([api('/api/users/branches'), api('/api/users/roles')]);
+            sucursalesDB = results[0].sucursales || []; rolesDB = results[1].roles || [];
+            const roleSelect = document.getElementById('inputRole'); roleSelect.innerHTML = '';
+            rolesDB.forEach(r => roleSelect.add(new Option(r.nombre, r.nombre)));
+            sucursalActiva = sucursalesDB.find(s => s.id === currentUser.sucursales?.[0]?.id) || sucursalesDB[0] || {id:'',nombre:'Sin sucursal'};
+            poblarSelectsSucursalesUsuarios(); aplicarInterfazSucursal(); await renderUsers();
         }
-
-        // Módulos permitidos explícitos para el usuario
-        function obtenerModulosPermitidosUsuario(userObj) {
-            if (!userObj) return [];
-            if (esAdminPrincipalSistema(userObj)) {
-                return Array.isArray(userObj.modulos) && userObj.modulos.length > 0
-                    ? [...userObj.modulos]
-                    : [...MODULOS_SISTEMA];
-            }
-            return Array.isArray(userObj.modulos) ? [...userObj.modulos] : [];
-        }
-
-        function obtenerSucursalesEliminadas() {
-            const raw = JSON.parse(localStorage.getItem('opti_betesda_sucursales_eliminadas'));
-            if (!Array.isArray(raw)) return new Set();
-            return new Set(raw.map(x => String(x || '').trim().toUpperCase()).filter(Boolean));
-        }
-
-        function obtenerSucursales() {
-            const eliminadas = obtenerSucursalesEliminadas();
-            let saved = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-            if (!Array.isArray(saved) || saved.length === 0) {
-                const inicial = [{ ...TALLER_MATRIZ }];
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(inicial));
-                return inicial;
-            }
-            const filtradas = saved.filter(s => {
-                if (!s) return false;
-                const idUpper = String(s.id || '').trim().toUpperCase();
-                const claveUpper = String(s.clave || '').trim().toUpperCase();
-                if (idUpper === TALLER_MATRIZ.id) return true;
-                return !eliminadas.has(idUpper) && (!claveUpper || !eliminadas.has(claveUpper));
-            });
-            if (!filtradas.some(s => s.id === TALLER_MATRIZ.id)) {
-                filtradas.unshift({ ...TALLER_MATRIZ });
-            }
-            if (filtradas.length !== saved.length) {
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(filtradas));
-            }
-            return filtradas;
-        }
-
-        function obtenerSucursalAsignadaUsuario(userObj, sucursales) {
-            if (!userObj) return null;
-            const assignedId = userObj.sucursalId || userObj.sucursal_id || (userObj.sucursal && userObj.sucursal !== 'ALL' ? userObj.sucursal : '');
-            if (assignedId && String(assignedId).trim().toUpperCase() !== 'ALL') {
-                const byId = sucursales.find(s => String(s.id).toLowerCase() === String(assignedId).toLowerCase());
-                if (byId) return byId;
-            }
-            const assignedName = userObj.sucursalNombre || userObj.sucursal_nombre;
-            if (assignedName) {
-                const byName = sucursales.find(s => String(s.nombre).toLowerCase() === String(assignedName).toLowerCase());
-                if (byName) return byName;
-            }
-            return null;
-        }
-
-        function obtenerSucursalActiva(userObj = currentUser) {
-            const sucursales = obtenerSucursales();
-            if (userObj && !tieneAccesoGlobalSucursales(userObj)) {
-                const asignada = obtenerSucursalAsignadaUsuario(userObj, sucursales);
-                if (asignada) {
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    return asignada;
-                }
-            }
-            const savedId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa');
-            const found = sucursales.find(s => s.id === savedId);
-            const elegida = found || sucursales[0] || { ...TALLER_MATRIZ };
-            sessionStorage.setItem('opti_betesda_sucursal_activa', elegida.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', elegida.id);
-            return elegida;
-        }
-
-        let currentUser = null;
-        let sucursalActiva = obtenerSucursalActiva(null);
-        let sucursalesDB = obtenerSucursales();
-
-        let usersDB = JSON.parse(localStorage.getItem('opti_betesda_users')) || [defaultAdmin];
-        let editingUserOriginal = null;
-        let sidebarTimer = null;
-
-        window.onload = function() {
-            let adminFound = usersDB.find(u => u.user === 'Admin');
-            if (adminFound) {
-                const modulosActuales = Array.isArray(adminFound.modulos) ? adminFound.modulos : [];
-                const faltantes = MODULOS_SISTEMA.filter(m => !modulosActuales.includes(m));
-                if (faltantes.length > 0) {
-                    adminFound.modulos = [...modulosActuales, ...faltantes];
-                }
-                adminFound.accesoGlobalSucursales = true;
-                if (!adminFound.role) adminFound.role = 'Administrador General';
-                localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-            }
-            checkSession();
-            renderSelectorSucursal();
-            poblarSelectsSucursalesUsuarios();
-            aplicarInterfazSucursal();
-        };
-
         function poblarSelectsSucursalesUsuarios() {
-            sucursalesDB = obtenerSucursales();
-            const selForm = document.getElementById('inputSucursal');
-            const selFiltro = document.getElementById('filtroSucursalUsuarios');
-
-            if (selForm) {
-                const prevForm = selForm.value;
-                selForm.innerHTML = `<option value="ALL">Todas las Sucursales (Acceso Global)</option>`;
-                sucursalesDB.forEach(s => {
-                    const opt = document.createElement('option');
-                    opt.value = s.id;
-                    opt.textContent = `${s.nombre} (${s.id})`;
-                    selForm.appendChild(opt);
-                });
-                const existsPrev = Array.from(selForm.options).some(o => o.value === prevForm);
-                selForm.value = existsPrev ? prevForm : sucursalActiva.id;
-            }
-
-            if (selFiltro) {
-                const prevFiltro = selFiltro.value;
-                selFiltro.innerHTML = `<option value="ALL">Todas las sucursales</option>`;
-                sucursalesDB.forEach(s => {
-                    const opt = document.createElement('option');
-                    opt.value = s.id;
-                    opt.textContent = s.nombre;
-                    selFiltro.appendChild(opt);
-                });
-                const existsFiltro = Array.from(selFiltro.options).some(o => o.value === prevFiltro);
-                selFiltro.value = existsFiltro ? prevFiltro : 'ALL';
-            }
+            const form = document.getElementById('inputSucursal'), filter = document.getElementById('filtroSucursalUsuarios');
+            if (form) { form.innerHTML = '<option value="ALL">Todas las sucursales (Acceso global)</option>'; sucursalesDB.forEach(s => form.add(new Option(s.nombre + ' (' + s.id + ')', s.id))); form.value = sucursalActiva?.id || 'ALL'; }
+            if (filter) { filter.innerHTML = '<option value="ALL">Todas las sucursales</option>'; sucursalesDB.forEach(s => filter.add(new Option(s.nombre, s.id))); filter.value = 'ALL'; }
+            const active = document.getElementById('selectSucursalActiva');
+            if (active) { active.innerHTML = ''; const choices = tieneAccesoGlobalSucursales(currentUser) ? sucursalesDB : (currentUser?.sucursales || []); choices.forEach(s => active.add(new Option(s.nombre + ' (' + s.id + ')', s.id))); active.value = sucursalActiva?.id || choices[0]?.id || ''; active.disabled = !tieneAccesoGlobalSucursales(currentUser); }
         }
-
-        function aplicarRestriccionSucursalUsuario() {
-            sucursalesDB = obtenerSucursales();
-            const sel = document.getElementById('selectSucursalActiva');
-            const lockedBadge = document.getElementById('sucursalLockedBadge');
-            const puedeCambiar = !currentUser || tieneAccesoGlobalSucursales(currentUser);
-
-            if (!puedeCambiar) {
-                const asignada = obtenerSucursalAsignadaUsuario(currentUser, sucursalesDB);
-                if (asignada) {
-                    sucursalActiva = asignada;
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                }
-            } else {
-                sucursalActiva = obtenerSucursalActiva(currentUser);
-            }
-
-            if (sel) {
-                sel.innerHTML = '';
-                const opcionesVisibles = puedeCambiar
-                    ? sucursalesDB
-                    : sucursalesDB.filter(s => s.id === sucursalActiva.id);
-
-                (opcionesVisibles.length > 0 ? opcionesVisibles : [sucursalActiva]).forEach(s => {
-                    const opt = document.createElement('option');
-                    opt.value = s.id;
-                    opt.textContent = `${s.nombre} (${s.id})`;
-                    if (s.id === sucursalActiva.id) opt.selected = true;
-                    sel.appendChild(opt);
-                });
-
-                sel.disabled = !puedeCambiar;
-                sel.classList.toggle('cursor-pointer', puedeCambiar);
-                sel.classList.toggle('cursor-not-allowed', !puedeCambiar);
-                sel.classList.toggle('opacity-90', !puedeCambiar);
-            }
-
-            if (lockedBadge) {
-                if (!puedeCambiar) {
-                    lockedBadge.textContent = '· Asignada';
-                    lockedBadge.classList.remove('hidden');
-                } else {
-                    lockedBadge.classList.add('hidden');
-                }
-            }
-        }
-
-        function renderSelectorSucursal() {
-            aplicarRestriccionSucursalUsuario();
-        }
-
+        function renderSelectorSucursal() { poblarSelectsSucursalesUsuarios(); }
         function aplicarInterfazSucursal() {
-            if (document.getElementById('headerSucursalNombre')) {
-                document.getElementById('headerSucursalNombre').textContent = sucursalActiva.nombre;
-            }
-            if (document.getElementById('lblSucursalUsuarios')) {
-                document.getElementById('lblSucursalUsuarios').textContent = sucursalActiva.nombre;
-            }
+            const name = sucursalActiva?.nombre || 'Sin sucursal';
+            ['headerSucursalNombre','lblSucursalUsuarios'].forEach(id => {const el=document.getElementById(id);if(el)el.textContent=name;});
         }
-
-        function cambiarSucursalActiva(nuevaId) {
-            const puedeCambiar = !currentUser || tieneAccesoGlobalSucursales(currentUser);
-            if (!puedeCambiar) {
-                aplicarRestriccionSucursalUsuario();
-                aplicarInterfazSucursal();
-                renderUsers();
-                showToast(`Tu usuario está asignado únicamente a ${sucursalActiva.nombre}`, "info");
-                return;
-            }
-            const found = sucursalesDB.find(s => s.id === nuevaId);
-            if (!found) {
-                renderSelectorSucursal();
-                return;
-            }
-            sucursalActiva = found;
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
-            aplicarInterfazSucursal();
-            renderUsers();
-            showToast(`Sucursal activa: ${sucursalActiva.nombre}`, "info");
+        function cambiarSucursalActiva(id) {
+            if (!tieneAccesoGlobalSucursales(currentUser)) return;
+            sucursalActiva = sucursalesDB.find(s => s.id === id) || sucursalActiva; aplicarInterfazSucursal(); renderUsers();
         }
-
-        function startSidebarTimer() {
-            clearTimeout(sidebarTimer);
-            sidebarTimer = setTimeout(() => { collapseSidebar(); }, 3000);
+        function mostrarLogin() { currentUser=null; document.getElementById('loginScreen').classList.remove('hidden'); document.getElementById('appContainer').classList.add('hidden'); }
+        function mostrarAplicacion() {
+            const page=location.pathname.split('/').pop()||'loggin.html', allowed=obtenerModulosPermitidosUsuario(currentUser);
+            if (!allowed.includes(page)) { showToast('Tu cuenta no tiene permiso para este módulo.','error'); setTimeout(()=>location.replace(allowed[0]||'/'),700); return; }
+            document.getElementById('loginScreen').classList.add('hidden'); document.getElementById('appContainer').classList.remove('hidden');
+            document.getElementById('navUserName').textContent=currentUser.user; document.getElementById('navUserRole').textContent=currentUser.role||'Usuario'; aplicarPermisosMenu(); startSidebarTimer();
         }
-
-        function expandSidebar() {
-            clearTimeout(sidebarTimer);
-            const sidebar = document.getElementById('sidebar');
-            if (!sidebar) return;
-            sidebar.classList.remove('md:w-16');
-            sidebar.classList.add('md:w-64');
-            sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('hidden', 'opacity-0'); el.classList.add('inline-block', 'opacity-100'); });
+        function aplicarPermisosMenu() { document.querySelectorAll('#sidebar a[data-module]').forEach(a=>a.style.display=obtenerModulosPermitidosUsuario(currentUser).includes(a.dataset.module)?'':'none'); }
+        async function handleLogin() {
+            try { const r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),password:document.getElementById('loginPass').value})}); currentUser=r.user; document.getElementById('loginPass').value=''; await cargarDatosPantalla(); mostrarAplicacion(); showToast('Bienvenido','success'); }
+            catch(e) { showToast(e.message,'error'); }
         }
-
-        function collapseSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            if (!sidebar) return;
-            sidebar.classList.remove('md:w-64');
-            sidebar.classList.add('md:w-16');
-            sidebar.querySelectorAll('.sidebar-text').forEach(el => { el.classList.remove('inline-block', 'opacity-100'); el.classList.add('hidden', 'opacity-0'); });
+        async function logout() { try {await api('/api/auth/logout',{method:'POST',body:'{}'});} catch(_) {} currentUser=null; usersDB=[]; mostrarLogin(); }
+        function selectAllModules(check) { document.querySelectorAll('#modulosCheckboxes input[type="checkbox"]').forEach(x=>x.checked=check); }
+        async function saveUser() {
+            const payload={user:document.getElementById('inputUser').value.trim(),nombre:document.getElementById('inputNombre').value.trim(),password:document.getElementById('inputPass').value,role:document.getElementById('inputRole').value,sucursalId:document.getElementById('inputSucursal').value,modulos:[...document.querySelectorAll('#modulosCheckboxes input:checked')].map(x=>x.value)};
+            try { await api(editingUserId?'/api/users/'+editingUserId:'/api/users',{method:editingUserId?'PUT':'POST',body:JSON.stringify(payload)}); showToast(editingUserId?'Usuario actualizado':'Usuario creado','success'); resetForm(); await renderUsers(); }
+            catch(e) { showToast(e.message,'error'); }
         }
-
-        function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    usersDB = freshUsers;
-                    const syncedUser = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (syncedUser) {
-                        currentUser = { ...currentUser, ...syncedUser };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                    }
-                }
-                
-                const currentPage = window.location.pathname.split('/').pop() || 'loggin.html';
-                const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-
-                if (!esAdminPrincipalSistema(currentUser) && !permitidos.includes(currentPage)) {
-                    if (permitidos.length > 0) {
-                        window.location.href = permitidos[0];
-                    } else {
-                        logout();
-                        showToast("Tu usuario no tiene módulos asignados.", "error");
-                    }
-                    return;
-                }
-
-                renderSelectorSucursal();
-                poblarSelectsSucursalesUsuarios();
-                aplicarInterfazSucursal();
-
-                document.getElementById('loginScreen').classList.add('hidden');
-                document.getElementById('appContainer').classList.remove('hidden');
-                if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
-                if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
-                
-                aplicarPermisosMenu();
-                startSidebarTimer();
-                renderUsers();
-            } else {
-                currentUser = null;
-                renderSelectorSucursal();
-                poblarSelectsSucursalesUsuarios();
-                aplicarInterfazSucursal();
-                document.getElementById('loginScreen').classList.remove('hidden');
-                document.getElementById('appContainer').classList.add('hidden');
-            }
+        async function renderUsers() {
+            if(!currentUser)return; const tbody=document.getElementById('usersTableBody'); if(!tbody)return;
+            try {
+                usersDB=(await api('/api/users')).users||[]; const filter=document.getElementById('filtroSucursalUsuarios')?.value||'ALL';
+                const visible=usersDB.filter(u=>filter==='ALL'||u.accesoGlobalSucursales||u.sucursales.some(s=>s.id===filter));
+                document.getElementById('usersCountBadge').textContent=visible.length;
+                tbody.innerHTML=visible.map(u=>{
+                    const branch=u.accesoGlobalSucursales?'Todas las sucursales':(u.sucursales[0]?.nombre||'Sin sucursal'), managed=u.user.toLowerCase()!=='admin';
+                    return '<tr class="border-b hover:bg-betesda-softgreen"><td class="p-2.5"><div class="font-extrabold text-betesda-green text-xs">'+escapeHTML(u.user)+'</div><span class="text-[10px] bg-betesda-lightgreen text-betesda-darkgreen font-bold px-1.5 py-0.5 rounded">'+escapeHTML(u.role)+'</span><div class="text-[10px] text-slate-500">'+escapeHTML(u.nombre||'')+'</div></td><td class="p-2.5">'+escapeHTML(branch)+'</td><td class="p-2.5">'+(u.activo?'<span class="text-emerald-700 font-bold">Activo</span>':'<span class="text-slate-500">Inactivo</span>')+'</td><td class="p-2.5 text-center font-bold text-xs">'+u.modulos.length+' / '+MODULOS_SISTEMA.length+'</td><td class="p-2.5 text-right whitespace-nowrap">'+(managed?'<button onclick="editUser('+u.id+')" title="Modificar" class="p-1.5 text-slate-500 hover:text-betesda-green"><i class="fa-solid fa-pen-to-square"></i></button><button onclick="deleteUser('+u.id+')" title="Eliminar si no tiene registros; si tiene, inactivar" class="p-1.5 text-slate-400 hover:text-rose-600"><i class="fa-solid fa-user-slash"></i></button>':'<span class="text-[10px] text-slate-400">Cuenta protegida</span>')+'</td></tr>';
+                }).join('');
+            } catch(e) { showToast(e.message,'error'); }
         }
-
-        // Respeta estrictamente los módulos permitidos aunque tenga acceso a todas las sucursales
-        function aplicarPermisosMenu() {
-            const sidebarLinks = document.querySelectorAll('#sidebar a[data-module]');
-            const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-            const esAdminMain = esAdminPrincipalSistema(currentUser);
-
-            sidebarLinks.forEach(link => {
-                const moduleName = link.getAttribute('data-module');
-                if (esAdminMain || permitidos.includes(moduleName)) {
-                    link.style.display = '';
-                } else {
-                    link.style.display = 'none';
-                }
-            });
+        function editUser(id) {
+            const u=usersDB.find(x=>x.id===id); if(!u)return; editingUserId=id;
+            document.getElementById('inputUser').value=u.user; document.getElementById('inputNombre').value=u.nombre||''; const pass=document.getElementById('inputPass'); pass.value=''; pass.required=false; pass.placeholder='Déjala vacía para conservarla';
+            document.getElementById('passwordLabel').textContent='Nueva contraseña (opcional)'; document.getElementById('inputRole').value=u.role; document.getElementById('inputSucursal').value=u.sucursalId||'ALL';
+            document.querySelectorAll('#modulosCheckboxes input[type="checkbox"]').forEach(x=>x.checked=u.modulos.includes(x.value));
+            document.getElementById('editingBadge').classList.remove('hidden'); document.getElementById('btnCancel').classList.remove('hidden');
         }
-
-        function handleLogin() {
-            usersDB = JSON.parse(localStorage.getItem('opti_betesda_users')) || [defaultAdmin];
-            const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-            
-            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
-                found = defaultAdmin;
-            }
-
-            if (found) {
-                currentUser = found;
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                checkSession();
-                showToast("Bienvenido", "success");
-            } else { showToast("Usuario o contraseña incorrectos", "error"); }
-        }
-
-        function logout() { sessionStorage.removeItem('opti_betesda_session'); checkSession(); }
-
-        function selectAllModules(check) {
-            document.querySelectorAll('#modulosCheckboxes input[type="checkbox"]').forEach(chk => {
-                chk.checked = check;
-            });
-        }
-
-        function saveUser() {
-            sucursalesDB = obtenerSucursales();
-            const username = document.getElementById('inputUser').value.trim();
-            const pass = document.getElementById('inputPass').value.trim();
-            const role = document.getElementById('inputRole').value;
-            const sucId = document.getElementById('inputSucursal').value || sucursalActiva.id;
-            const sucObj = sucursalesDB.find(s => s.id === sucId);
-            const esGlobalSucursales = sucId === 'ALL' || role.toLowerCase().includes('administrador general');
-            const sucNombre = esGlobalSucursales ? 'Todas las Sucursales' : (sucObj ? sucObj.nombre : sucursalActiva.nombre);
-
-            const modulos = [];
-            document.querySelectorAll('#modulosCheckboxes input[type="checkbox"]:checked').forEach(chk => {
-                modulos.push(chk.value);
-            });
-
-            if (!username || !pass) {
-                showToast("Ingresa usuario y contraseña", "error");
-                return;
-            }
-
-            if (editingUserOriginal) {
-                const userObj = usersDB.find(x => x.user === editingUserOriginal);
-                if (userObj) {
-                    if (userObj.user === 'Admin' && username !== 'Admin') {
-                        showToast("No se puede cambiar el nombre del usuario Administrador principal", "error");
-                        return;
-                    }
-                    const duplicadoOtro = usersDB.some(x =>
-                        x.user !== editingUserOriginal &&
-                        String(x.user || '').toLowerCase() === username.toLowerCase()
-                    );
-                    if (duplicadoOtro) {
-                        showToast("Ya existe otro usuario con ese nombre", "error");
-                        return;
-                    }
-
-                    const esAdminPrincipal = userObj.user === 'Admin';
-                    userObj.user = username;
-                    userObj.pass = pass;
-                    userObj.role = role;
-                    userObj.modulos = modulos;
-                    userObj.sucursalId = esAdminPrincipal ? 'ALL' : (esGlobalSucursales ? 'ALL' : sucId);
-                    userObj.sucursalNombre = esAdminPrincipal ? 'Todas las Sucursales' : sucNombre;
-                    userObj.accesoGlobalSucursales = esAdminPrincipal ? true : esGlobalSucursales;
-
-                    if (currentUser && String(currentUser.user || '').toLowerCase() === String(editingUserOriginal || '').toLowerCase()) {
-                        currentUser = { ...currentUser, ...userObj };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                        if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
-                        if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
-                        aplicarRestriccionSucursalUsuario();
-                        aplicarInterfazSucursal();
-                        aplicarPermisosMenu();
-                    }
-                }
-                showToast("Usuario actualizado con éxito", "success");
-            } else {
-                if (usersDB.some(x => x.user.toLowerCase() === username.toLowerCase())) {
-                    showToast("El nombre de usuario ya existe", "error");
-                    return;
-                }
-                usersDB.push({
-                    user: username,
-                    pass,
-                    role,
-                    modulos,
-                    sucursalId: esGlobalSucursales ? 'ALL' : sucId,
-                    sucursalNombre: sucNombre,
-                    accesoGlobalSucursales: esGlobalSucursales
-                });
-                showToast(`Usuario registrado (${sucNombre})`, "success");
-            }
-
-            localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-            resetForm();
-            renderUsers();
-        }
-
-        function renderUsers() {
-            sucursalesDB = obtenerSucursales();
-            usersDB = JSON.parse(localStorage.getItem('opti_betesda_users')) || [defaultAdmin];
-            const tbody = document.getElementById('usersTableBody');
-            if (!tbody) return;
-            tbody.innerHTML = '';
-
-            const filtroSuc = document.getElementById('filtroSucursalUsuarios') ? document.getElementById('filtroSucursalUsuarios').value : 'ALL';
-            const esAdminAct = tieneAccesoGlobalSucursales(currentUser);
-
-            const visibleUsers = usersDB.filter(u => {
-                const uGlobal = tieneAccesoGlobalSucursales(u);
-                if (!esAdminAct && currentUser && currentUser.sucursalId && currentUser.sucursalId !== 'ALL') {
-                    if (!uGlobal && u.sucursalId !== currentUser.sucursalId) return false;
-                }
-                if (filtroSuc && filtroSuc !== 'ALL') {
-                    return uGlobal || u.sucursalId === filtroSuc;
-                }
-                return true;
-            });
-
-            document.getElementById('usersCountBadge').textContent = visibleUsers.length;
-
-            visibleUsers.forEach(u => {
-                const modCount = Array.isArray(u.modulos) ? u.modulos.length : 0;
-                const uGlobal = tieneAccesoGlobalSucursales(u);
-                const sucEncontrada = sucursalesDB.find(s => s.id === u.sucursalId);
-                const sucLabel = uGlobal ? 'Todas las sucursales' : (sucEncontrada ? sucEncontrada.nombre : (u.sucursalNombre || TALLER_MATRIZ.nombre));
-                const sucBadgeClass = uGlobal
-                    ? 'bg-amber-100 text-amber-900 border-amber-300'
-                    : 'bg-betesda-softgreen text-betesda-darkgreen border-betesda-lightgreen';
-
-                tbody.innerHTML += `
-                    <tr class="border-b hover:bg-betesda-softgreen">
-                        <td class="p-2.5">
-                            <div class="font-extrabold text-betesda-green text-xs">${escapeHTML(u.user)}</div>
-                            <span class="text-[10px] bg-betesda-lightgreen text-betesda-darkgreen font-bold px-1.5 py-0.5 rounded">${escapeHTML(u.role)}</span>
-                        </td>
-                        <td class="p-2.5">
-                            <span class="inline-block border ${sucBadgeClass} font-bold text-[10px] px-2 py-0.5 rounded-full whitespace-nowrap"><i class="fa-solid fa-store mr-1"></i>${escapeHTML(sucLabel)}</span>
-                        </td>
-                        <td class="p-2.5 font-mono text-slate-600">${escapeHTML(u.pass)}</td>
-                        <td class="p-2.5 text-center font-bold text-xs text-betesda-darkgreen">
-                            <span class="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full text-[10px] font-mono">${modCount} / ${MODULOS_SISTEMA.length}</span>
-                        </td>
-                        <td class="p-2.5 text-right space-x-1 whitespace-nowrap">
-                            <button onclick="editUser('${escapeHTML(u.user)}')" title="Modificar" class="p-1.5 text-slate-500 hover:text-betesda-green rounded transition"><i class="fa-solid fa-pen-to-square"></i></button>
-                            ${u.user !== 'Admin' ? `<button onclick="deleteUser('${escapeHTML(u.user)}')" title="Eliminar" class="p-1.5 text-slate-400 hover:text-rose-600 rounded transition"><i class="fa-solid fa-trash-can"></i></button>` : ''}
-                        </td>
-                    </tr>
-                `;
-            });
-        }
-
-        function editUser(username) {
-            poblarSelectsSucursalesUsuarios();
-            const u = usersDB.find(x => x.user === username);
-            if (!u) return;
-            editingUserOriginal = u.user;
-            document.getElementById('inputUser').value = u.user;
-            document.getElementById('inputPass').value = u.pass;
-            document.getElementById('inputRole').value = u.role || 'Operador / Vendedor';
-            const uGlobal = tieneAccesoGlobalSucursales(u);
-            const selSuc = document.getElementById('inputSucursal');
-            const targetVal = uGlobal ? 'ALL' : (u.sucursalId || sucursalActiva.id);
-            selSuc.value = Array.from(selSuc.options).some(o => o.value === targetVal) ? targetVal : sucursalActiva.id;
-
-            document.querySelectorAll('#modulosCheckboxes input[type="checkbox"]').forEach(chk => {
-                chk.checked = Array.isArray(u.modulos) && u.modulos.includes(chk.value);
-            });
-
-            document.getElementById('editingBadge').classList.remove('hidden');
-            document.getElementById('btnCancel').classList.remove('hidden');
-        }
-
         function resetForm() {
-            editingUserOriginal = null;
-            document.getElementById('userForm').reset();
-            poblarSelectsSucursalesUsuarios();
-            document.getElementById('inputSucursal').value = sucursalActiva.id;
-            selectAllModules(false);
-            document.getElementById('editingBadge').classList.add('hidden');
-            document.getElementById('btnCancel').classList.add('hidden');
+            editingUserId=null; document.getElementById('userForm').reset(); const pass=document.getElementById('inputPass'); pass.required=true; pass.placeholder='Mínimo 12 caracteres...';
+            document.getElementById('passwordLabel').textContent='Contraseña (mínimo 12 caracteres)'; poblarSelectsSucursalesUsuarios(); document.getElementById('inputSucursal').value=sucursalActiva?.id||'ALL'; selectAllModules(false);
+            document.getElementById('editingBadge').classList.add('hidden'); document.getElementById('btnCancel').classList.add('hidden');
         }
-
-        function deleteUser(username) {
-            if (username === 'Admin') {
-                showToast("No se puede eliminar al Administrador principal", "error");
-                return;
-            }
-            if (editingUserOriginal === username) resetForm();
-            usersDB = usersDB.filter(x => x.user !== username);
-            localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-            renderUsers();
-            showToast("Usuario eliminado", "info");
+        async function deleteUser(id) {
+            const u=usersDB.find(x=>x.id===id); if(!u||!confirm('¿Eliminar la cuenta '+u.user+'? Si tiene registros relacionados se conservará inactiva; si no, se eliminará definitivamente.'))return;
+            try { const result=await api('/api/users/'+id,{method:'DELETE'}); await renderUsers(); showToast(result.deleted?'Usuario eliminado definitivamente':'Usuario conservado inactivo porque tiene registros relacionados',result.deleted?'success':'info'); } catch(e) {showToast(e.message,'error');}
         }
-
-        function showToast(msg, type="success") {
-            const t = document.getElementById('toast');
-            const icon = document.getElementById('toastIcon');
-            if (!t) return;
-            document.getElementById('toastMessage').textContent = msg;
-            if (icon) {
-                icon.className = type === "error"
-                    ? "fa-solid fa-circle-xmark text-rose-400"
-                    : type === "info"
-                        ? "fa-solid fa-circle-info text-sky-300"
-                        : "fa-solid fa-circle-check text-betesda-yellow";
-            }
-            t.classList.remove('translate-y-24', 'opacity-0');
-            t.classList.add('translate-y-0', 'opacity-100');
-            setTimeout(() => { t.classList.remove('translate-y-0', 'opacity-100'); t.classList.add('translate-y-24', 'opacity-0'); }, 3000);
-        }
+        function startSidebarTimer(){clearTimeout(sidebarTimer);sidebarTimer=setTimeout(collapseSidebar,3000);}
+        function expandSidebar(){clearTimeout(sidebarTimer);const e=document.getElementById('sidebar');if(!e)return;e.classList.remove('md:w-16');e.classList.add('md:w-64');e.querySelectorAll('.sidebar-text').forEach(x=>{x.classList.remove('hidden','opacity-0');x.classList.add('inline-block','opacity-100');});}
+        function collapseSidebar(){const e=document.getElementById('sidebar');if(!e)return;e.classList.remove('md:w-64');e.classList.add('md:w-16');e.querySelectorAll('.sidebar-text').forEach(x=>{x.classList.remove('inline-block','opacity-100');x.classList.add('hidden','opacity-0');});}
+        function showToast(msg,type='success'){const t=document.getElementById('toast');if(!t)return;document.getElementById('toastMessage').textContent=msg;const i=document.getElementById('toastIcon');i.className=type==='error'?'fa-solid fa-circle-xmark text-rose-400':type==='info'?'fa-solid fa-circle-info text-sky-300':'fa-solid fa-circle-check text-betesda-yellow';t.classList.remove('translate-y-24','opacity-0');t.classList.add('translate-y-0','opacity-100');setTimeout(()=>{t.classList.remove('translate-y-0','opacity-100');t.classList.add('translate-y-24','opacity-0');},3000);}
     </script>
 </body>
 </html>

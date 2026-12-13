@@ -500,8 +500,16 @@
 
     <script>
         const TALLER_MATRIZ = { id: 'SUC-001', nombre: 'Matriz' };
-        const SUCURSALES_DEFAULT = [{ ...TALLER_MATRIZ }];
-        const MODULOS_SISTEMA = ['index.html', 'catalogo_micas.html', 'servicios.html', 'inventario.html', 'etiquetado.html', 'existencias.html', 'entrada_directa.html', 'ventas.html', 'taller.html', 'sucursales.html', 'rutas.html', 'historial.html', 'loggin.html', 'medicamentos.html', 'auditoria_operativa.html'];
+
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, {
+                credentials: 'same-origin', ...options,
+                headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+            });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || `Error HTTP ${response.status}`);
+            return body;
+        }
 
         function escapeHTML(str) {
             return String(str ?? '')
@@ -528,43 +536,11 @@
         }
 
         function obtenerModulosPermitidosUsuario(userObj) {
-            if (!userObj) return [];
-            if (esAdminPrincipalSistema(userObj)) {
-                return Array.isArray(userObj.modulos) && userObj.modulos.length > 0
-                    ? [...userObj.modulos]
-                    : [...MODULOS_SISTEMA];
-            }
             return Array.isArray(userObj.modulos) ? [...userObj.modulos] : [];
         }
 
-        function obtenerSucursalesEliminadas() {
-            const raw = JSON.parse(localStorage.getItem('opti_betesda_sucursales_eliminadas'));
-            if (!Array.isArray(raw)) return new Set();
-            return new Set(raw.map(x => String(x || '').trim().toUpperCase()).filter(Boolean));
-        }
-
         function obtenerSucursales() {
-            const eliminadas = obtenerSucursalesEliminadas();
-            let saved = JSON.parse(localStorage.getItem('opti_betesda_sucursales'));
-            if (!Array.isArray(saved) || saved.length === 0) {
-                const inicial = [{ ...TALLER_MATRIZ }];
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(inicial));
-                return inicial;
-            }
-            const filtradas = saved.filter(s => {
-                if (!s) return false;
-                const idUpper = String(s.id || '').trim().toUpperCase();
-                const claveUpper = String(s.clave || '').trim().toUpperCase();
-                if (idUpper === TALLER_MATRIZ.id) return true;
-                return !eliminadas.has(idUpper) && (!claveUpper || !eliminadas.has(claveUpper));
-            });
-            if (!filtradas.some(s => s.id === TALLER_MATRIZ.id)) {
-                filtradas.unshift({ ...TALLER_MATRIZ });
-            }
-            if (filtradas.length !== saved.length) {
-                localStorage.setItem('opti_betesda_sucursales', JSON.stringify(filtradas));
-            }
-            return filtradas;
+            return sucursalesDB;
         }
 
         function obtenerSucursalAsignadaUsuario(userObj, sucursales) {
@@ -600,57 +576,25 @@
             const sucursales = obtenerSucursales();
             if (userObj && !tieneAccesoGlobalSucursales(userObj)) {
                 const asignada = obtenerSucursalAsignadaUsuario(userObj, sucursales);
-                if (asignada) {
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    return asignada;
-                }
+                if (asignada) return asignada;
             }
-            const savedId = sessionStorage.getItem('opti_betesda_sucursal_activa') || localStorage.getItem('opti_betesda_sucursal_activa');
-            const found = sucursales.find(s => s.id === savedId);
-            const elegida = found || sucursales[0] || { ...TALLER_MATRIZ };
-            sessionStorage.setItem('opti_betesda_sucursal_activa', elegida.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', elegida.id);
-            return elegida;
+            return sucursales.find(s => s.id === sucursalActiva?.id) || sucursales[0] || null;
         }
 
         let currentUser = null;
-        let sucursalActiva = obtenerSucursalActiva(null);
-        let sucursalesDB = obtenerSucursales();
-
-        let defaultAdmin = { user: 'Admin', pass: 'Alex150515', role: 'Administrador General', accesoGlobalSucursales: true, modulos: [...MODULOS_SISTEMA] };
-        let usersDB = JSON.parse(localStorage.getItem('opti_betesda_users')) || [defaultAdmin];
-        let productHistory = JSON.parse(localStorage.getItem('opti_betesda_history')) || [];
-        let invoicesHistory = JSON.parse(localStorage.getItem('opti_betesda_invoices')) || [];
-        let existenciasDB = JSON.parse(localStorage.getItem('opti_betesda_existencias')) || JSON.parse(localStorage.getItem('opti_betesda_inventario')) || [];
+        let sucursalActiva = null;
+        let sucursalesDB = [];
+        let productHistory = [];
+        let invoicesHistory = [];
         let invoiceItems = [];
         let tempSelectedProd = null;
         let sidebarTimer = null;
 
-        window.onload = function() {
-            let adminFound = usersDB.find(u => u.user === 'Admin');
-            if (adminFound) {
-                const modulosActuales = Array.isArray(adminFound.modulos) ? adminFound.modulos : [];
-                let actualizado = false;
-                MODULOS_SISTEMA.forEach(m => {
-                    if (!modulosActuales.includes(m)) {
-                        modulosActuales.push(m);
-                        actualizado = true;
-                    }
-                });
-                if (actualizado) {
-                    adminFound.modulos = modulosActuales;
-                    localStorage.setItem('opti_betesda_users', JSON.stringify(usersDB));
-                }
-            }
-            checkSession();
-            renderSelectorSucursal();
-            aplicarInterfazSucursal();
+        window.onload = async function() {
             const today = new Date().toISOString().split('T')[0];
             const f = document.getElementById('invFecha');
             if(f) f.value = today;
             renderInvoiceItems();
-            renderInvoicesHistory();
 
             const scrollWrapper = document.getElementById('invoiceItemsScrollWrapper');
             if (scrollWrapper) {
@@ -665,6 +609,7 @@
                     dropdown.classList.add('hidden');
                 }
             });
+            await checkSession();
         };
 
         function positionTempDropdown() {
@@ -692,8 +637,6 @@
                 const asignada = obtenerSucursalAsignadaUsuario(currentUser, sucursalesDB);
                 if (asignada) {
                     sucursalActiva = asignada;
-                    sessionStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
-                    localStorage.setItem('opti_betesda_sucursal_activa', asignada.id);
                 }
             } else {
                 sucursalActiva = obtenerSucursalActiva(currentUser);
@@ -755,10 +698,8 @@
                 return;
             }
             sucursalActiva = found;
-            sessionStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
-            localStorage.setItem('opti_betesda_sucursal_activa', sucursalActiva.id);
             aplicarInterfazSucursal();
-            renderInvoicesHistory();
+            cargarDatosInventario();
         }
 
         function startSidebarTimer() {
@@ -785,50 +726,37 @@
             texts.forEach(el => { el.classList.remove('inline-block', 'opacity-100'); el.classList.add('hidden', 'opacity-0'); });
         }
 
-        function checkSession() {
-            const savedSession = sessionStorage.getItem('opti_betesda_session');
-            if (savedSession) {
-                currentUser = JSON.parse(savedSession);
-                const freshUsers = JSON.parse(localStorage.getItem('opti_betesda_users'));
-                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
-                    usersDB = freshUsers;
-                    const syncedUser = usersDB.find(u => String(u.user || '').toLowerCase() === String(currentUser.user || '').toLowerCase());
-                    if (syncedUser) {
-                        currentUser = { ...currentUser, ...syncedUser };
-                        sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                    }
+        async function checkSession() {
+            try {
+                const { user } = await apiRequest('/api/auth/me');
+                currentUser = user;
+                sucursalesDB = Array.isArray(user.sucursales) ? user.sucursales : [];
+                if (!sucursalesDB.length && user.sucursalId && user.sucursalId !== 'ALL') {
+                    sucursalesDB = [{ id: user.sucursalId, nombre: user.sucursalNombre || user.sucursalId }];
                 }
-
-                const currentPage = window.location.pathname.split('/').pop() || 'inventario.html';
-                const permitidos = obtenerModulosPermitidosUsuario(currentUser);
-
-                if (!esAdminPrincipalSistema(currentUser) && !permitidos.includes(currentPage)) {
-                    if (permitidos.length > 0) {
-                        window.location.href = permitidos[0];
-                    } else {
-                        logout();
-                        showToast("Tu usuario no tiene módulos asignados.", "error");
-                    }
+                sucursalActiva = obtenerSucursalActiva(user);
+                if (!sucursalActiva) throw new Error('Tu usuario no tiene una sucursal activa asignada.');
+                const permitidos = obtenerModulosPermitidosUsuario(user);
+                if (!permitidos.includes('inventario.html')) {
+                    const destino = permitidos[0];
+                    if (destino) window.location.href = destino;
+                    else throw new Error('Tu usuario no tiene módulos asignados.');
                     return;
                 }
-
                 renderSelectorSucursal();
                 aplicarInterfazSucursal();
-
                 document.getElementById('loginScreen').classList.add('hidden');
                 document.getElementById('appContainer').classList.remove('hidden');
-                if (document.getElementById('navUserName')) document.getElementById('navUserName').textContent = currentUser.user;
-                if (document.getElementById('navUserRole')) document.getElementById('navUserRole').textContent = currentUser.role || 'Operador';
-                
+                document.getElementById('navUserName').textContent = user.user;
+                document.getElementById('navUserRole').textContent = user.role || 'Operador';
                 aplicarPermisosMenu();
                 startSidebarTimer();
-                renderInvoicesHistory();
-            } else {
+                await cargarDatosInventario();
+            } catch (error) {
                 currentUser = null;
-                renderSelectorSucursal();
-                aplicarInterfazSucursal();
                 document.getElementById('loginScreen').classList.remove('hidden');
                 document.getElementById('appContainer').classList.add('hidden');
+                if (error.message !== 'No autenticado') showToast(error.message, 'error');
             }
         }
 
@@ -847,30 +775,22 @@
             });
         }
 
-        function handleLogin() {
-            usersDB = JSON.parse(localStorage.getItem('opti_betesda_users')) || [defaultAdmin];
-            const u = document.getElementById('loginUser').value.trim();
-            const p = document.getElementById('loginPass').value.trim();
-            let found = usersDB.find(item => item.user.toLowerCase() === u.toLowerCase() && item.pass === p);
-            
-            if (!found && u.toLowerCase() === 'admin' && p === 'Alex150515') {
-                found = { ...defaultAdmin };
-            }
-
-            if (found) {
-                currentUser = { ...found };
-                sessionStorage.setItem('opti_betesda_session', JSON.stringify(currentUser));
-                document.getElementById('loginScreen').classList.add('hidden');
-                checkSession();
-                showToast("Bienvenido", "success");
-            } else {
-                showToast("Usuario o contraseña incorrectos", "error");
-            }
+        async function handleLogin() {
+            const username = document.getElementById('loginUser').value.trim();
+            const password = document.getElementById('loginPass').value;
+            try {
+                await apiRequest('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+                document.getElementById('loginPass').value = '';
+                await checkSession();
+                if (currentUser) showToast('Bienvenido', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
-        function logout() { 
-            sessionStorage.removeItem('opti_betesda_session'); 
-            location.reload(); 
+        async function logout() {
+            try { await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (_) {}
+            currentUser = null;
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('appContainer').classList.add('hidden');
         }
 
         function calcularTotalManual() {
@@ -894,11 +814,6 @@
 
             if (tempSelectedProd && text.trim() !== `${tempSelectedProd.marcaNombre} - ${tempSelectedProd.modeloNombre}`) {
                 tempSelectedProd = null;
-            }
-
-            const freshCatalog = JSON.parse(localStorage.getItem('opti_betesda_history'));
-            if (Array.isArray(freshCatalog)) {
-                productHistory = freshCatalog;
             }
 
             const matches = productHistory.filter(p => 
@@ -978,6 +893,7 @@
             const precioVenta = parseFloat(document.getElementById('temp_precioVenta').value) || 0;
 
             invoiceItems.unshift({
+                articuloId: tempSelectedProd.articuloId || tempSelectedProd.id,
                 tipo: String(tempSelectedProd.tipo || '1'),
                 marca: tempSelectedProd.marcaNombre,
                 modelo: tempSelectedProd.modeloNombre,
@@ -1173,72 +1089,55 @@
             document.getElementById('mismatchWarningModal').classList.add('hidden');
         }
 
-        function executeSaveInvoice() {
-            const rawExistencias = localStorage.getItem('opti_betesda_existencias') ?? localStorage.getItem('opti_betesda_inventario');
-            existenciasDB = JSON.parse(rawExistencias) || [];
-            invoicesHistory = JSON.parse(localStorage.getItem('opti_betesda_invoices')) || [];
-
+        async function executeSaveInvoice() {
             const tipoEntrada = document.getElementById('invTipoEntrada').value;
             const proveedor = document.getElementById('invProveedor').value.trim();
             const folio = document.getElementById('invFolio').value.trim().toUpperCase();
             const fecha = document.getElementById('invFecha').value;
-            const importeSub = document.getElementById('inputImporteSub').value;
-            const importeIva = document.getElementById('inputImporteIva').value;
-            const importeTotal = document.getElementById('lblImporteTotal').value;
+            const importeSub = parseFloat(document.getElementById('inputImporteSub').value) || 0;
+            const importeIva = parseFloat(document.getElementById('inputImporteIva').value) || 0;
             const comentarios = document.getElementById('invComentarios').value.trim();
+            try {
+                await apiRequest('/api/inventory/purchases', { method: 'POST', body: JSON.stringify({
+                    sucursalId: sucursalActiva.id, proveedor, folio, fecha, tipoEntrada, comentarios,
+                    subtotal: importeSub, impuestos: importeIva,
+                    items: invoiceItems.map(item => ({
+                        articuloId: item.articuloId, descripcion: `${item.marca} - ${item.modelo}`,
+                        cantidad: item.cant, costo: item.costo, iva: item.iva,
+                        precioVenta: item.precioVenta, lote: item.lote
+                    }))
+                }) });
+                tempSelectedProd = null;
+                invoiceItems = [];
+                document.getElementById('temp_search').value = '';
+                document.getElementById('invProveedor').value = '';
+                document.getElementById('invFolio').value = '';
+                document.getElementById('invComentarios').value = '';
+                document.getElementById('inputImporteSub').value = '0.00';
+                document.getElementById('inputImporteIva').value = '0.00';
+                document.getElementById('lblImporteTotal').value = '$0.00';
+                renderInvoiceItems();
+                await cargarDatosInventario();
+                showToast('Factura guardada e inventario actualizado', 'success');
+            } catch (error) { showToast(error.message, 'error'); }
+        }
 
-            invoiceItems.forEach(item => {
-                let tipoTexto = 'Armazón';
-                if(String(item.tipo) === '2') tipoTexto = 'Accesorio';
-                if(String(item.tipo) === '3') tipoTexto = 'Lente de Contacto';
-
-                existenciasDB.unshift({
-                    tipo: tipoTexto,
-                    marca: item.marca,
-                    modelo: item.modelo,
-                    lote: item.lote,
-                    folio: folio,
-                    tipoEntrada: tipoEntrada,
-                    fecha: fecha,
-                    costo: item.costo,
-                    precioVenta: item.precioVenta,
-                    cantidad: item.cant,
-                    sucursalId: sucursalActiva.id,
-                    sucursalNombre: sucursalActiva.nombre
-                });
-            });
-
-            invoicesHistory.unshift({ 
-                id: Date.now().toString(), 
-                tipoEntrada, 
-                proveedor, 
-                folio, 
-                fecha, 
-                importeSub,
-                importeIva,
-                importeTotal,
-                comentarios,
-                sucursalId: sucursalActiva.id,
-                sucursalNombre: sucursalActiva.nombre,
-                items: [...invoiceItems], 
-                timestamp: new Date().toLocaleString() 
-            });
-
-            localStorage.setItem('opti_betesda_invoices', JSON.stringify(invoicesHistory));
-            localStorage.setItem('opti_betesda_existencias', JSON.stringify(existenciasDB));
-            
-            tempSelectedProd = null;
-            invoiceItems = [];
-            document.getElementById('temp_search').value = '';
-            document.getElementById('invProveedor').value = '';
-            document.getElementById('invFolio').value = '';
-            document.getElementById('invComentarios').value = '';
-            document.getElementById('inputImporteSub').value = '0.00';
-            document.getElementById('inputImporteIva').value = '0.00';
-            document.getElementById('lblImporteTotal').value = '$0.00';
-            renderInvoiceItems();
-            renderInvoicesHistory();
-            showToast("Factura guardada e inventario actualizado", "success");
+        async function cargarDatosInventario() {
+            if (!sucursalActiva) return;
+            try {
+                const branch = encodeURIComponent(sucursalActiva.id);
+                const [catalog, purchases] = await Promise.all([
+                    apiRequest(`/api/inventory/catalog?sucursalId=${branch}`),
+                    apiRequest(`/api/inventory/purchases?sucursalId=${branch}`)
+                ]);
+                productHistory = catalog.productos || [];
+                invoicesHistory = (purchases.compras || []).map(inv => ({
+                    ...inv, importeSub: inv.subtotal, importeIva: inv.impuestos,
+                    importeTotal: `$${Number(inv.total || 0).toFixed(2)}`,
+                    items: (inv.items || []).map(item => ({ ...item, cant: item.cantidad }))
+                }));
+                renderInvoicesHistory();
+            } catch (error) { showToast(error.message, 'error'); }
         }
 
         function clearHistoryFilters() {
@@ -1295,7 +1194,7 @@
             tbody.innerHTML = '';
             filtradas.forEach(inv => {
                 const itemsArr = Array.isArray(inv.items) ? inv.items : [];
-                const cantArticulos = itemsArr.reduce((acc, curr) => acc + (parseFloat(curr.cant) || 0), 0);
+                const cantArticulos = itemsArr.reduce((acc, curr) => acc + (parseFloat(curr.cant ?? curr.cantidad) || 0), 0);
                 tbody.innerHTML += `
                     <tr class="border-b hover:bg-slate-50">
                         <td class="p-2 font-semibold">${escapeHTML(inv.fecha)}</td>
