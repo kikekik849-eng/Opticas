@@ -1,3 +1,4 @@
+const { cookieOptions } = require('../config');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { rateLimit } = require('express-rate-limit');
@@ -171,12 +172,7 @@ router.get('/me', async (req, res, next) => {
 
     if (!perfil) {
       req.session.destroy(() => {});
-      res.clearCookie('opticas.sid', {
-        path: '/',
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: false
-      });
+      res.clearCookie('opticas.sid', cookieOptions);
 
       return res.status(401).json({ error: 'La cuenta ya no está activa.' });
     }
@@ -191,12 +187,7 @@ router.post('/logout', (req, res, next) => {
   req.session.destroy((error) => {
     if (error) return next(error);
 
-    res.clearCookie('opticas.sid', {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: false
-    });
+    res.clearCookie('opticas.sid', cookieOptions);
 
     res.json({ ok: true });
   });
