@@ -1,0 +1,6 @@
+USE opticas_app;
+
+ALTER TABLE sucursales
+  ADD COLUMN encargado VARCHAR(160) NULL,
+  ADD COLUMN horario VARCHAR(160) NULL,
+  ADD COLUMN prefijo_nota VARCHAR(32) NOT NULL DEFAULT 'NOTA';
