@@ -1,5 +1,5 @@
 const path = require('node:path');
-require('dotenv').config({ path: path.join(__dirname, '.env') });
+const { production, cookieOptions, missingDatabaseVariables } = require('./config');
 
 const express = require('express');
 const helmet = require('helmet');
@@ -31,35 +31,47 @@ if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
 const app = express();
 const publicDir = path.join(__dirname, '..', 'public');
 const port = Number(process.env.PORT || 3000);
+const host = process.env.HOST || (production ? '0.0.0.0' : '127.0.0.1');
+if (production) app.set('trust proxy', 1);
+let databaseReady = false;
 const duracionSesion = 8 * 60 * 60 * 1000;
 
-const sessionStore = new MySQLStore({
+const sessionStore = missingDatabaseVariables.length ? null : new MySQLStore({
   createDatabaseTable: false,
   clearExpired: true,
   checkExpirationInterval: 15 * 60 * 1000,
   expiration: duracionSesion
 }, pool);
 
-// app.use(helmet());
 app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginResourcePolicy: false
 }));
 app.use(express.json({ limit: '6mb' }));
 
-app.use(session({
+// Las páginas pueden abrirse aun cuando la base esté pendiente.
+app.get('/', (_req, res) => res.redirect('/loggin.html'));
+app.use(express.static(publicDir));
+
+const sessionMiddleware = sessionStore ? session({
   name: 'opticas.sid',
   secret: process.env.SESSION_SECRET,
   store: sessionStore,
   resave: false,
   saveUninitialized: false,
-  cookie: {
-    httpOnly: true,
-    secure: false,
-    sameSite: 'lax',
-    maxAge: duracionSesion
+  cookie: { ...cookieOptions, maxAge: duracionSesion }
+}) : null;
+
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health') return next();
+  if (!databaseReady) {
+    return res.status(503).json({
+      ok: false,
+      error: 'La base de datos no está disponible. Configura MySQL e importa la base del sistema.'
+    });
   }
-}));
+  return sessionMiddleware(req, res, next);
+});
 
 app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
@@ -80,6 +92,12 @@ app.use('/api/workshop', workshopRouter);
 app.use('/api/admin-reports', adminReportsRouter);
 
 app.get('/api/health', async (req, res) => {
+  if (!databaseReady) {
+    return res.status(503).json({
+      ok: false, servidor: true, baseDisponible: false,
+      error: 'MySQL pendiente o no disponible. Revisa la configuración, importa la base y reinicia la aplicación.'
+    });
+  }
   try {
     const [rows] = await pool.query(
       'SELECT DATABASE() AS base, COUNT(*) AS sucursales FROM sucursales'
@@ -121,12 +139,6 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
-app.get('/', (req, res) => {
-  res.redirect('/loggin.html');
-});
-
-app.use(express.static(publicDir));
-
 app.use((error, req, res, next) => {
   console.error('Error del servidor:', error.code, error.message);
 
@@ -136,15 +148,26 @@ app.use((error, req, res, next) => {
   });
 });
 
-sessionStore.onReady()
-  .then(() => {
-    console.log('Almacén de sesiones conectado a MySQL.');
+const httpServer = app.listen(port, host, () => {
+  console.log(`Servidor iniciado en ${host}:${port}`);
+});
+httpServer.on('error', error => {
+  console.error('No se pudo abrir el servidor:', error.code);
+  process.exitCode = 1;
+  if (sessionStore) sessionStore.close().catch(() => {});
+  pool.end().catch(() => {});
+});
 
-    app.listen(port, '127.0.0.1', () => {
-      console.log(`Servidor iniciado en http://127.0.0.1:${port}`);
-    });
-  })
-  .catch((error) => {
-    console.error('No se pudo iniciar el almacén de sesiones:', error.code, error.message);
-    process.exit(1);
+if (!sessionStore) {
+  console.warn('Configura estas variables de MySQL y reinicia:', missingDatabaseVariables.join(', '));
+} else {
+  sessionStore.onReady().then(async () => {
+    // No iniciar una sesión contra una base vacía o sin la tabla de sesiones.
+    await pool.query('SELECT session_id FROM sessions LIMIT 0');
+    databaseReady = true;
+    console.log('Almacén de sesiones conectado a MySQL.');
+  }).catch(error => {
+    console.error('MySQL no disponible:', error.code || error.message);
+    console.warn('Las páginas están disponibles; las APIs requieren MySQL. Corrige la conexión e importa la base, luego reinicia.');
   });
+}

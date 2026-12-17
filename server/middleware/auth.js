@@ -1,3 +1,4 @@
+const { cookieOptions } = require('../config');
 const pool = require('../db');
 
 async function requireAuth(req, res, next) {
@@ -17,12 +18,7 @@ async function requireAuth(req, res, next) {
 
     if (users.length === 0) {
       req.session.destroy(() => {});
-      res.clearCookie('opticas.sid', {
-        path: '/',
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: false
-      });
+      res.clearCookie('opticas.sid', cookieOptions);
 
       return res.status(401).json({ error: 'La sesión ya no es válida.' });
     }
