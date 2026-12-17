@@ -5,6 +5,39 @@ const { requireAuth, requireModule } = require('../middleware/auth');
 const router = express.Router();
 router.use(requireAuth, requireModule('ventas.html'));
 
+const saleDateTimeFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Mexico_City',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23'
+});
+
+function saleDateTime(timestamp) {
+  if (timestamp == null) return { fecha: '', hora: '' };
+  const date = new Date(Number(timestamp) * 1000);
+  const parts = Object.fromEntries(saleDateTimeFormatter.formatToParts(date).map(({ type, value }) => [type, value]));
+  return { fecha: `${parts.year}-${parts.month}-${parts.day}`, hora: `${parts.hour}:${parts.minute}` };
+}
+
+function startOfSaleDay(date, daysToAdd = 0) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const midnight = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(midnight.getTime()) || midnight.toISOString().slice(0, 10) !== date) return null;
+  midnight.setUTCDate(midnight.getUTCDate() + daysToAdd);
+
+  const target = midnight.getTime();
+  let timestamp = target;
+  // Recalculate the offset at local midnight in case it differs from UTC midnight.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { fecha, hora } = saleDateTime(timestamp / 1000);
+    timestamp += target - Date.parse(`${fecha}T${hora}:00Z`);
+  }
+  return timestamp / 1000;
+}
+
 function articuloAdmiteGraduacion(tipo, categoriaId) {
   return tipo === 'MICA' || (tipo === 'PRODUCTO' && String(categoriaId || '') === '3');
 }
@@ -113,12 +146,16 @@ router.get('/', async (req, res, next) => {
     if (!branch) return res.status(403).json({ error: 'No tienes acceso a esa sucursal.' });
     const from = typeof req.query.desde === 'string' ? req.query.desde : '';
     const to = typeof req.query.hasta === 'string' ? req.query.hasta : '';
+    const start = from ? startOfSaleDay(from) : null;
+    const end = to ? startOfSaleDay(to, 1) : null;
+    if ((from && start === null) || (to && end === null)) {
+      return res.status(400).json({ error: 'Indica fechas válidas en formato AAAA-MM-DD.' });
+    }
     const conditions = ['v.sucursal_id = ?']; const params = [branchId];
-    if (from) { conditions.push('DATE(v.fecha) >= ?'); params.push(from); }
-    if (to) { conditions.push('DATE(v.fecha) <= ?'); params.push(to); }
+    if (start !== null) { conditions.push('UNIX_TIMESTAMP(v.fecha) >= ?'); params.push(start); }
+    if (end !== null) { conditions.push('UNIX_TIMESTAMP(v.fecha) < ?'); params.push(end); }
     const [sales] = await pool.execute(
-      `SELECT v.*, DATE_FORMAT(v.fecha,'%Y-%m-%d') AS fecha_venta,
-              TIME_FORMAT(v.fecha,'%H:%i') AS hora_venta, s.nombre AS sucursal_nombre, s.prefijo_nota,
+      `SELECT v.*, UNIX_TIMESTAMP(v.fecha) AS fecha_unix, s.nombre AS sucursal_nombre, s.prefijo_nota,
               COALESCE(SUM(CASE WHEN vp.tipo='PAGO' THEN vp.monto ELSE -vp.monto END),0) AS pagado,
               COALESCE(SUM(CASE WHEN vp.tipo='PAGO' THEN vp.monto ELSE 0 END),0) AS pagado_bruto
        FROM ventas v JOIN sucursales s ON s.id=v.sucursal_id
@@ -158,13 +195,12 @@ router.get('/', async (req, res, next) => {
     if (saleIds.size) {
       const marks = ids.map(() => '?').join(',');
       const [payments] = await pool.execute(
-        `SELECT venta_id, DATE_FORMAT(fecha,'%Y-%m-%d') AS fecha,
-                TIME_FORMAT(fecha,'%H:%i') AS hora, monto, metodo_pago, nota, tipo FROM venta_pagos
+        `SELECT venta_id, UNIX_TIMESTAMP(fecha) AS fecha_unix, monto, metodo_pago, nota, tipo FROM venta_pagos
          WHERE venta_id IN (${marks}) ORDER BY id`, ids
       );
       for (const payment of payments) {
         const list = paymentsBySale.get(String(payment.venta_id)) || [];
-        list.push({ fecha: payment.fecha, hora: payment.hora, monto: Number(payment.monto), metodo: payment.metodo_pago, notaAbono: payment.nota || '', tipo: payment.tipo });
+        list.push({ ...saleDateTime(payment.fecha_unix), monto: Number(payment.monto), metodo: payment.metodo_pago, notaAbono: payment.nota || '', tipo: payment.tipo });
         paymentsBySale.set(String(payment.venta_id), list);
       }
     }
@@ -209,7 +245,7 @@ router.get('/', async (req, res, next) => {
       const paymentMethod = paymentMethods.length > 1 ? 'Mixto' : (paymentMethods[0] || '');
       return { id: String(row.id), nota: row.folio, folio: row.folio, sucursalId: row.sucursal_id,
         sucursalNombre: row.sucursal_nombre, tallerSucursalId: row.taller_sucursal_id,
-        fecha: row.fecha_venta, hora: row.hora_venta, fechaEntrega: row.fecha_entrega, paciente: row.paciente_nombre || 'Público General',
+        ...saleDateTime(row.fecha_unix), fechaEntrega: row.fecha_entrega, paciente: row.paciente_nombre || 'Público General',
         edad: row.paciente_edad || '', telefono: row.paciente_telefono || '', direccion: row.paciente_direccion || '',
         vendedor: row.vendedor || '', subtotalArticulos: Number(row.subtotal),
         descuentoGlobalPorcentaje: globalDiscountPercent,
@@ -475,10 +511,17 @@ router.post('/', async (req, res, next) => {
       }
     }
     const cashMovementId=await createCashMovement(connection,data.sucursalId,saleId,folio,paidNow,data.method,req.authUser.id);
-    await connection.execute(
+    const [paymentResult] = await connection.execute(
       `INSERT INTO venta_pagos (venta_id,movimiento_caja_id,monto,metodo_pago,nota,tipo)
        VALUES (?,?,?,?,?,'PAGO')`, [saleId,cashMovementId,paidNow,data.method,'Pago inicial / anticipo']
     );
+    const [[timestamps]] = await connection.execute(
+      `SELECT UNIX_TIMESTAMP(v.fecha) AS venta_unix, UNIX_TIMESTAMP(p.fecha) AS pago_unix
+       FROM ventas v JOIN venta_pagos p ON p.venta_id=v.id WHERE v.id=? AND p.id=?`,
+      [saleId,paymentResult.insertId]
+    );
+    const saleTime = saleDateTime(timestamps.venta_unix);
+    const paymentTime = saleDateTime(timestamps.pago_unix);
     await connection.execute(
       'INSERT INTO auditoria_eventos (sucursal_id,usuario_id,accion,detalle) VALUES (?,?,?,?)',
       [data.sucursalId,req.authUser.id,'Venta registrada',`Registró la venta ${folio} por $${data.total.toFixed(2)}; cobro inicial $${paidNow.toFixed(2)}.`]
@@ -486,13 +529,13 @@ router.post('/', async (req, res, next) => {
     await connection.commit();
     const sale={id:String(saleId),nota:folio,folio,sucursalId:data.sucursalId,sucursalNombre:branch.nombre,
       tallerSucursalId:workshopBranch,tallerSucursalNombre:workshopBranch?'Matriz':null,
-      fecha:new Date().toISOString().slice(0,10),hora:new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}),
+      ...saleTime,
       fechaEntrega:data.fechaEntrega,paciente:data.paciente.nombre,edad:data.paciente.edad,telefono:data.paciente.telefono,
       direccion:data.paciente.direccion,vendedor:req.authUser.usuario,metodoPago:data.method,tipoCobro:balance?'Anticipo':'Total',
       montoCobradoAhora:paidNow,saldoPendiente:balance,subtotalArticulos:data.subtotal,descuentoGlobalPorcentaje:data.descuentoGlobal,
       montoDescuentoGlobal:data.globalDiscountAmount,total:data.total,estadoTaller:initialWorkshopState,estadoRuta:initialRouteState,
       requiereFlujoTaller:needsWorkshop,tallerTerminado:directDelivery,flujoTallerCompletado:directDelivery,
-      historialAbonos:[{fecha:new Date().toISOString().slice(0,10),monto:paidNow,metodo:data.method,notaAbono:'Primer Pago / Anticipo'}],
+      historialAbonos:[{...paymentTime,monto:paidNow,metodo:data.method,notaAbono:'Primer Pago / Anticipo'}],
       items:data.items.map(item=>({...item,id:String(item.articuloId),categoriaId:String(articlesById.get(String(item.articuloId))?.categoria_id||''),precio:item.precio,
         descuentoPorcentaje:item.descuento,descuentoMonto:Number((item.precio*item.cantidad*item.descuento/100).toFixed(2))}))};
     res.status(201).json({ok:true,venta:sale});
@@ -557,15 +600,16 @@ router.post('/:id/cancel', async (req, res, next) => {
   try {
     await connection.beginTransaction();
     const [sales] = await connection.execute(
-      'SELECT id,folio,sucursal_id,estado,total FROM ventas WHERE id=? FOR UPDATE', [saleId]
+      'SELECT id,folio,sucursal_id,estado,total,UNIX_TIMESTAMP(fecha) AS fecha_unix FROM ventas WHERE id=? FOR UPDATE', [saleId]
     );
     const sale = sales[0];
     if (!sale || !(await branchForUser(connection, req.authUser, sale.sucursal_id))) {
       await connection.rollback(); return res.status(404).json({ error: 'No se encontró la venta en una sucursal autorizada.' });
     }
     if (sale.estado === 'CANCELADA') { await connection.rollback(); return res.status(409).json({ error: 'La venta ya está cancelada.' }); }
-    const [sameDay] = await connection.execute('SELECT id FROM ventas WHERE id=? AND DATE(fecha)=CURDATE()', [saleId]);
-    if (!sameDay.length) { await connection.rollback(); return res.status(409).json({ error: 'Solo se pueden cancelar notas del día de hoy.' }); }
+    if (saleDateTime(sale.fecha_unix).fecha !== saleDateTime(Date.now() / 1000).fecha) {
+      await connection.rollback(); return res.status(409).json({ error: 'Solo se pueden cancelar notas del día de hoy.' });
+    }
 
     const [soldLots] = await connection.execute(
       `SELECT mid.articulo_id,mid.lote,ABS(mid.cantidad_cambio) cantidad,mid.costo_unitario
