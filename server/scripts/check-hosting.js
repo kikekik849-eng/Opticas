@@ -39,7 +39,7 @@ async function prepareDatabase(connection, loginPassword) {
   return article.insertId;
 }
 
-async function verifyHttp(articleId, loginPassword) {
+async function verifyHttp(connection, articleId, loginPassword) {
   let cookie = '';
   async function api(endpoint, { method = 'GET', body, expected = 200 } = {}) {
     const response = await fetch(`http://127.0.0.1:${appPort}/api${endpoint}`, {
@@ -100,6 +100,20 @@ async function verifyHttp(articleId, loginPassword) {
   await api(`/sales/${ventas[0].id}/workshop-status`, { method: 'PUT', body: { estado: 'Entregado' } });
   const { rutas } = await api('/history');
   assert.ok(rutas.some(route => route.folio === inbound.folio));
+  const delivered = ventas[0].folio;
+  await connection.execute("UPDATE ventas SET fecha='2020-01-01 12:00:00' WHERE id=?", [ventas[0].id]);
+  const newerSales = Array.from({ length: 2000 }, (_, index) =>
+    [`HIST-${index}`, 'TEST-SUC', '2020-01-02 12:00:00', 'CANCELADA']);
+  await connection.query('INSERT INTO ventas (folio,sucursal_id,fecha,estado) VALUES ?', [newerSales]);
+  const firstPage = await api('/history');
+  assert.equal(firstPage.ventas.length, 2000);
+  assert.ok(firstPage.siguiente);
+  assert.ok(!firstPage.ventas.some(sale => sale.folio === delivered));
+  const older = await api('/history?' + new URLSearchParams({ antes: firstPage.siguiente }));
+  assert.ok(older.ventas.some(sale => sale.folio === delivered && sale.flujoTallerCompletado));
+  const found = await api('/history?' + new URLSearchParams({ folio: delivered.toLowerCase() }));
+  assert.equal(found.ventas[0].folio, delivered);
+  assert.ok(found.rutas.some(route => route.folio === inbound.folio));
   const cash = { sucursalId: 'TEST-SUC', monto: 10 };
   const beforeCash = operationDateTime().date;
   const { gasto } = await api('/cash/expenses', { method: 'POST', expected: 201, body: { ...cash, concepto: 'Gasto ficticio' } });
@@ -109,6 +123,11 @@ async function verifyHttp(articleId, loginPassword) {
   } });
   const allowedDates = [beforeCash, operationDateTime().date];
   assert.ok(allowedDates.includes(gasto.fecha) && allowedDates.includes(retiro.fecha));
+  await connection.execute("INSERT INTO ventas (folio,sucursal_id) VALUES (?,'TEST-MATRIZ')", [delivered]);
+  await connection.query("INSERT INTO usuarios_sucursales (usuario_id,sucursal_id) VALUES (1,'TEST-SUC')");
+  await connection.query('UPDATE usuarios SET acceso_global_sucursales=0 WHERE id=1');
+  const restricted = await api('/history?' + new URLSearchParams({ folio: delivered }));
+  assert.deepEqual(restricted.ventas.map(sale => sale.sucursalId), ['TEST-SUC']);
 }
 
 async function main() {
@@ -140,7 +159,7 @@ async function main() {
       assert.ok(attempt < 50 && server.exitCode === null, 'La aplicación de prueba no arrancó.');
       await delay(100);
     }
-    await verifyHttp(articleId, loginPassword);
+    await verifyHttp(connection, articleId, loginPassword);
     console.log(`Node ${process.versions.node}, MariaDB ${engine.version}: sesión, ventas, Taller, rutas, caja e historial verificados.`);
   } catch (error) {
     if (output) console.error(output);

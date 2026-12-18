@@ -3,6 +3,8 @@ const pool=require('../db');
 const {requireAuth,requireModule}=require('../middleware/auth');
 
 const router=express.Router();
+const linkedSale=`rd.folio_referencia=v.folio AND COALESCE(rd.sucursal_referencia_id,
+  CASE WHEN r.tipo='Retorno Trabajo Terminado' THEN r.destino_id ELSE r.origen_id END)=v.sucursal_id`;
 router.use(requireAuth,requireModule('historial.html'));
 router.use(async(_req,res,next)=>{
   try{
@@ -41,20 +43,37 @@ router.get('/',async(req,res,next)=>{
       branchIds=assignments.map(x=>x.sucursal_id);
     }
     if(!req.authUser.acceso_global_sucursales&&!branchIds.length)return res.json({ok:true,ventas:[],rutas:[],ordenesTaller:[],eventosTaller:[],abonos:[]});
-    let sales;
-    if(req.authUser.acceso_global_sucursales){[sales]=await pool.execute(`SELECT v.*,s.nombre sucursal_nombre,s.prefijo_nota,
+    const marks=branchIds.map(()=>'?').join(',');
+    const conditions=[], params=[];
+    if(!req.authUser.acceso_global_sucursales){
+      conditions.push(`(v.sucursal_id IN (${marks}) OR EXISTS(SELECT 1 FROM ruta_detalles rd JOIN rutas r ON r.id=rd.ruta_id
+        WHERE ${linkedSale} AND (r.origen_id IN (${marks}) OR r.destino_id IN (${marks}))))`);
+      params.push(...branchIds,...branchIds,...branchIds);
+    }
+    if(req.query.folio!==undefined){
+      if(typeof req.query.folio!=='string'||!req.query.folio.trim()||req.query.folio.trim().length>100)
+        return res.status(400).json({error:'El folio de búsqueda no es válido.'});
+      conditions.push('v.folio=?');
+      params.push(req.query.folio.trim());
+    }
+    if(req.query.antes!==undefined){
+      const cursor=typeof req.query.antes==='string'&&req.query.antes.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\|(\d{1,20})$/);
+      if(!cursor)return res.status(400).json({error:'La referencia de la página no es válida.'});
+      conditions.push('(v.fecha<? OR (v.fecha=? AND v.id<?))');
+      params.push(cursor[1],cursor[1],cursor[2]);
+    }
+    const where=conditions.length?`WHERE ${conditions.join(' AND ')}`:'';
+    const [sales]=await pool.execute(`SELECT v.*,s.nombre sucursal_nombre,s.prefijo_nota,
       (SELECT COALESCE(SUM(CASE WHEN p.tipo='PAGO' THEN p.monto ELSE -p.monto END),0) FROM venta_pagos p WHERE p.venta_id=v.id) pagado,
       (SELECT COALESCE(SUM(CASE WHEN p.tipo='PAGO' THEN p.monto ELSE 0 END),0) FROM venta_pagos p WHERE p.venta_id=v.id) pagado_bruto,
-      DATE_FORMAT(v.fecha,'%Y-%m-%d') fecha_iso,TIME_FORMAT(v.fecha,'%H:%i') hora_iso
-      FROM ventas v JOIN sucursales s ON s.id=v.sucursal_id ORDER BY v.fecha DESC,v.id DESC LIMIT 2000`);}
-    else{const q=branchIds.map(()=>'?').join(',');[sales]=await pool.execute(`SELECT DISTINCT v.*,s.nombre sucursal_nombre,s.prefijo_nota,
-      (SELECT COALESCE(SUM(CASE WHEN p.tipo='PAGO' THEN p.monto ELSE -p.monto END),0) FROM venta_pagos p WHERE p.venta_id=v.id) pagado,
-      (SELECT COALESCE(SUM(CASE WHEN p.tipo='PAGO' THEN p.monto ELSE 0 END),0) FROM venta_pagos p WHERE p.venta_id=v.id) pagado_bruto,
-      DATE_FORMAT(v.fecha,'%Y-%m-%d') fecha_iso,TIME_FORMAT(v.fecha,'%H:%i') hora_iso
-      FROM ventas v JOIN sucursales s ON s.id=v.sucursal_id
-      WHERE v.sucursal_id IN (${q}) OR EXISTS(SELECT 1 FROM ruta_detalles rd JOIN rutas r ON r.id=rd.ruta_id
-        WHERE rd.folio_referencia=v.folio AND (r.origen_id IN (${q}) OR r.destino_id IN (${q})))
-      ORDER BY v.fecha DESC,v.id DESC LIMIT 2000`,[...branchIds,...branchIds,...branchIds]);}
+      DATE_FORMAT(v.fecha,'%Y-%m-%d') fecha_iso,TIME_FORMAT(v.fecha,'%H:%i') hora_iso,
+      DATE_FORMAT(v.fecha,'%Y-%m-%d %H:%i:%s') fecha_cursor
+      FROM ventas v JOIN sucursales s ON s.id=v.sucursal_id ${where}
+      ORDER BY v.fecha DESC,v.id DESC LIMIT 2001`,params);
+    const hasMore=sales.length>2000;
+    if(hasMore)sales.pop();
+    const lastSale=sales.at(-1);
+    const siguiente=hasMore?`${lastSale.fecha_cursor}|${lastSale.id}`:null;
     const saleIds=sales.map(x=>x.id);const saleMarks=saleIds.map(()=>'?').join(',');
     const detailsBySale=new Map(),paymentsBySale=new Map();let detailRows=[],paymentRows=[];
     if(saleIds.length){
@@ -96,15 +115,16 @@ router.get('/',async(req,res,next)=>{
       orderIds=orders.map(x=>x.id);if(orderIds.length){const marks=orderIds.map(()=>'?').join(',');const [events]=await pool.execute(`SELECT te.*,u.usuario FROM taller_eventos te LEFT JOIN usuarios u ON u.id=te.usuario_id WHERE te.orden_taller_id IN (${marks}) ORDER BY te.fecha,te.id`,orderIds);const eventMap=new Map();for(const ev of events){const list=eventMap.get(String(ev.orden_taller_id))||[];list.push({fechaHora:ev.fecha,fecha:ev.fecha,titulo:ev.titulo,descripcion:ev.titulo,quien:ev.usuario||'',usuario:ev.usuario||'',extra:ev.detalle||'',detalle:ev.detalle||''});eventMap.set(String(ev.orden_taller_id),list);}for(const o of orders){const list=ordersBySale.get(String(o.venta_id))||[];const line=detailsBySale.get(String(o.venta_id))||[];const item=line.find(d=>String(d.ventaDetalleId)===String(o.venta_detalle_id));list.push({id:String(o.id),ventaDetalleId:String(o.venta_detalle_id),nota:o.folio,folio:o.folio,sucursalId:String(o.sucursal_origen_id),sucursalNombre:'',cliente:o.paciente_nombre||'',telefono:o.paciente_telefono||'',direccion:o.paciente_direccion||'',items:line,estadoTaller:o.estado,estado:o.estado,tallerTerminado:/terminad|listo|espera|entregado/i.test(o.estado||''),fechaEntrega:o.fecha_entrega||o.venta_fecha_entrega||'',fechaHoraEntregaSucursal:o.fecha_entrega||'',rx:item?.rx||null,historialEventos:eventMap.get(String(o.id))||[]});ordersBySale.set(String(o.venta_id),list);}}
     }
     let routes=[];
-    if(req.authUser.acceso_global_sucursales){[routes]=await pool.execute(`SELECT r.*,o.nombre origen_nombre,d.nombre destino_nombre,uc.usuario creado_por_usuario,ud.usuario despachado_por_usuario,ur.usuario recibido_por_usuario,
-      DATE_FORMAT(r.creada_en,'%d/%m/%Y %H:%i') fecha_creacion,DATE_FORMAT(r.creada_en,'%Y-%m-%dT%H:%i:%s') fecha_creacion_iso
-      FROM rutas r JOIN sucursales o ON o.id=r.origen_id JOIN sucursales d ON d.id=r.destino_id LEFT JOIN usuarios uc ON uc.id=r.creada_por
-      LEFT JOIN usuarios ud ON ud.id=r.despachada_por LEFT JOIN usuarios ur ON ur.id=r.recibida_por ORDER BY r.creada_en DESC LIMIT 2000`);}
-    else if(branchIds.length){const q=branchIds.map(()=>'?').join(',');[routes]=await pool.execute(`SELECT DISTINCT r.*,o.nombre origen_nombre,d.nombre destino_nombre,uc.usuario creado_por_usuario,ud.usuario despachado_por_usuario,ur.usuario recibido_por_usuario,
+    if(saleIds.length){
+      const branchScope=req.authUser.acceso_global_sucursales?'':`AND (r.origen_id IN (${marks}) OR r.destino_id IN (${marks}))`;
+      [routes]=await pool.execute(`SELECT r.*,o.nombre origen_nombre,d.nombre destino_nombre,uc.usuario creado_por_usuario,ud.usuario despachado_por_usuario,ur.usuario recibido_por_usuario,
       DATE_FORMAT(r.creada_en,'%d/%m/%Y %H:%i') fecha_creacion,DATE_FORMAT(r.creada_en,'%Y-%m-%dT%H:%i:%s') fecha_creacion_iso
       FROM rutas r JOIN sucursales o ON o.id=r.origen_id JOIN sucursales d ON d.id=r.destino_id LEFT JOIN usuarios uc ON uc.id=r.creada_por
       LEFT JOIN usuarios ud ON ud.id=r.despachada_por LEFT JOIN usuarios ur ON ur.id=r.recibida_por
-      WHERE r.origen_id IN (${q}) OR r.destino_id IN (${q}) ORDER BY r.creada_en DESC LIMIT 2000`,[...branchIds,...branchIds]);}
+      WHERE EXISTS (SELECT 1 FROM ruta_detalles rd JOIN ventas v ON ${linkedSale}
+        WHERE rd.ruta_id=r.id AND v.id IN (${saleMarks})) ${branchScope}
+      ORDER BY r.creada_en DESC,r.id DESC`,[...saleIds,...branchIds,...branchIds]);
+    }
     const routeIds=routes.map(r=>r.id),routeItems=new Map(),routeEvents=new Map();
     if(routeIds.length){const q=routeIds.map(()=>'?').join(',');const [items]=await pool.execute(`SELECT rd.*,a.sku,a.nombre articulo_nombre FROM ruta_detalles rd LEFT JOIN articulos a ON a.id=rd.articulo_id WHERE rd.ruta_id IN (${q}) ORDER BY rd.id`,routeIds);for(const x of items){const list=routeItems.get(String(x.ruta_id))||[];list.push({id:String(x.id),codigo:x.folio_referencia||x.sku||'',folio:x.folio_referencia||'',nota:x.folio_referencia||'',articuloId:x.articulo_id?String(x.articulo_id):null,lote:x.lote||'',sucursalId:x.sucursal_referencia_id||'',descripcion:x.descripcion_snapshot||x.articulo_nombre||'',cantidad:Number(x.cantidad),tipo:x.tipo_item||'Manual'});routeItems.set(String(x.ruta_id),list);}const [evs]=await pool.execute(`SELECT re.*,u.usuario FROM ruta_eventos re LEFT JOIN usuarios u ON u.id=re.usuario_id WHERE re.ruta_id IN (${q}) ORDER BY re.fecha,re.id`,routeIds);for(const e of evs){const list=routeEvents.get(String(e.ruta_id))||[];list.push({fechaHora:e.fecha,fecha:e.fecha,titulo:e.titulo,quien:e.usuario||'',usuario:e.usuario||'',detalle:e.detalle||'',sucursal:''});routeEvents.set(String(e.ruta_id),list);}}
     const routeState={BORRADOR:'Preparando',EN_RUTA:'En Ruta',RECIBIDA:'Recibido',CANCELADA:'Cancelada'};
@@ -113,7 +133,7 @@ router.get('/',async(req,res,next)=>{
     const mappedOrders=orders.map(o=>(ordersBySale.get(String(o.venta_id))||[]).find(x=>x.id===String(o.id))).filter(Boolean);
     const workshopEvents = [...new Map(mappedOrders.flatMap(o=>o.historialEventos.map(e=>({...e,folio:o.folio,sucursalId:o.sucursalId})))
       .map(e=>[[e.folio,e.sucursalId,e.fecha,e.titulo,e.detalle].join('|'),e])).values()];
-    res.json({ok:true,ventas:mappedSales,rutas:mappedRoutes,ordenesTaller:mappedOrders,eventosTaller:workshopEvents,abonos:[...paymentsBySale.values()].flat()});
+    res.json({ok:true,ventas:mappedSales,rutas:mappedRoutes,ordenesTaller:mappedOrders,eventosTaller:workshopEvents,abonos:[...paymentsBySale.values()].flat(),siguiente});
   }catch(error){next(error);}
 });
 

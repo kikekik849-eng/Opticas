@@ -185,7 +185,7 @@
                         </div>
 
                         <!-- FILTROS -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
                             <div>
                                 <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Fecha Inicial</label>
                                 <input type="date" id="filterFechaInicio" onchange="renderHistorialVentas()" class="w-full bg-slate-50 border-2 border-betesda-lightgreen text-xs rounded-2xl px-3 py-2 font-medium">
@@ -208,8 +208,17 @@
                                 </select>
                             </div>
                             <div>
+                                <label for="filterEstadoVenta" class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Estado de la nota</label>
+                                <select id="filterEstadoVenta" onchange="renderHistorialVentas()" class="w-full bg-slate-50 border-2 border-betesda-lightgreen text-xs rounded-2xl px-3 py-2 font-bold text-betesda-darkgreen">
+                                    <option value="ACTIVA">Activas</option>
+                                    <option value="ENTREGADA">Entregadas</option>
+                                    <option value="CANCELADA">Canceladas</option>
+                                    <option value="TODAS">Todos los registros</option>
+                                </select>
+                            </div>
+                            <div>
                                 <label class="block text-[10px] font-bold text-betesda-green uppercase mb-1">Buscar (Paciente / Nota / Ruta)</label>
-                                <input type="text" id="searchInput" oninput="renderHistorialVentas()" placeholder="Ej. Juan Pérez, Nota #, Ruta..." class="w-full bg-slate-50 border-2 border-betesda-lightgreen text-xs rounded-2xl px-3 py-2 font-medium">
+                                <input type="text" id="searchInput" oninput="buscarEnHistorial()" placeholder="Ej. Juan Pérez, NOTA00008, Ruta..." class="w-full bg-slate-50 border-2 border-betesda-lightgreen text-xs rounded-2xl px-3 py-2 font-medium">
                             </div>
                         </div>
                     </div>
@@ -237,7 +246,11 @@
 
                     <!-- RESUMEN / TOTALES -->
                     <div class="mt-3 pt-3 border-t border-betesda-lightgreen flex justify-between items-center px-2 shrink-0">
-                        <span id="totalVentasCount" class="text-xs font-bold text-slate-500">Mostrando 0 ventas</span>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span id="totalVentasCount" class="text-xs font-bold text-slate-500">Mostrando 0 ventas</span>
+                            <button type="button" id="btnCargarMasVentas" onclick="cargarMasHistorial()" class="hidden bg-slate-100 hover:bg-slate-200 text-betesda-green font-bold rounded-xl px-3 py-1.5 text-xs">Cargar ventas anteriores</button>
+                            <span id="mensajeCargaHistorial" role="status" class="text-xs text-slate-600"></span>
+                        </div>
                         <div class="text-right">
                             <span class="text-xs font-bold text-slate-500 mr-2">Suma Total Filtrada:</span>
                             <span id="totalVentasSum" class="text-sm font-extrabold text-betesda-green">$0.00</span>
@@ -360,6 +373,8 @@
         let ordenesTallerDB = [];
         let eventosTallerDB = [];
         let abonosDB = [];
+        let siguientePagina = null;
+        let buscarFolioTimer;
         let currentUser = null;
         let sidebarTimer = null;
 
@@ -483,6 +498,7 @@
                 ordenesTallerDB = history.ordenesTaller || [];
                 eventosTallerDB = history.eventosTaller || [];
                 abonosDB = history.abonos || [];
+                siguientePagina = history.siguiente || null;
                 usersDB = [...new Set(ventasGlobales.map(v => v.vendedor).filter(Boolean))].map(user => ({ user }));
                 poblarSelectUsuarios();
                 const currentPage = window.location.pathname.split('/').pop() || 'historial.html';
@@ -555,18 +571,76 @@
         }
 
         function resetFilters() {
+            clearTimeout(buscarFolioTimer);
+            document.getElementById('mensajeCargaHistorial').textContent = '';
             document.getElementById('filterFechaInicio').value = '';
             document.getElementById('filterFechaFin').value = '';
             if (document.getElementById('filterAmbitoSucursal')) {
                 document.getElementById('filterAmbitoSucursal').value = 'ACTIVA';
             }
             document.getElementById('filterUsuario').value = 'TODOS';
+            document.getElementById('filterEstadoVenta').value = 'ACTIVA';
             document.getElementById('searchInput').value = '';
             renderHistorialVentas();
         }
 
+        function agregarResultadosHistorial(history) {
+            const combinar = (actuales, adicionales, clave) =>
+                [...new Map([...actuales, ...(adicionales || [])].map(registro => [clave(registro), registro])).values()];
+            ventasGlobales = combinar(ventasGlobales, history.ventas, v => v.id);
+            rutasDB = combinar(rutasDB, history.rutas, r => r.id);
+            ordenesTallerDB = combinar(ordenesTallerDB, history.ordenesTaller, o => o.id);
+            eventosTallerDB = combinar(eventosTallerDB, history.eventosTaller,
+                e => [e.folio, e.sucursalId, e.fecha, e.titulo, e.detalle].join('|'));
+            usersDB = [...new Set(ventasGlobales.map(v => v.vendedor).filter(Boolean))].map(user => ({ user }));
+            poblarSelectUsuarios();
+            renderHistorialVentas();
+        }
+
+        async function cargarMasHistorial() {
+            if (!siguientePagina) return;
+            const boton = document.getElementById('btnCargarMasVentas');
+            const mensaje = document.getElementById('mensajeCargaHistorial');
+            boton.disabled = true;
+            mensaje.textContent = 'Cargando ventas anteriores…';
+            try {
+                const history = await api('/api/history?' + new URLSearchParams({ antes: siguientePagina }));
+                siguientePagina = history.siguiente || null;
+                agregarResultadosHistorial(history);
+                mensaje.textContent = '';
+            } catch {
+                mensaje.textContent = 'No se pudieron cargar las ventas anteriores.';
+            } finally {
+                boton.disabled = false;
+            }
+        }
+
+        function buscarEnHistorial() {
+            renderHistorialVentas();
+            clearTimeout(buscarFolioTimer);
+            const input = document.getElementById('searchInput');
+            const mensaje = document.getElementById('mensajeCargaHistorial');
+            const folio = input.value.trim().toLowerCase();
+            mensaje.textContent = '';
+            if (!siguientePagina || !/[0-9]/.test(folio) || /\s/.test(folio) || folio.length > 100) return;
+            buscarFolioTimer = setTimeout(async () => {
+                try {
+                    const history = await api('/api/history?' + new URLSearchParams({ folio }));
+                    if (input.value.trim().toLowerCase() === folio) agregarResultadosHistorial(history);
+                } catch {
+                    if (input.value.trim().toLowerCase() === folio) mensaje.textContent = 'No se pudo buscar el folio en las ventas anteriores.';
+                }
+            }, 300);
+        }
+
         function normalizarNota(v) {
             return String(v?.nota || v?.numeroNota || v?.folio || '').trim().toLowerCase();
+        }
+
+        function estadoNotaVenta(venta) {
+            if (venta.cancelada || /^cancelad[oa]$/i.test(String(venta.estado || '').trim())) return 'CANCELADA';
+            if (venta.flujoTallerCompletado || /^entregad[oa]$/i.test(String(venta.estadoTaller || venta.estado || '').trim())) return 'ENTREGADA';
+            return 'ACTIVA';
         }
 
         function coincideConVenta(v, reg) {
@@ -826,7 +900,7 @@
             });
 
             const fechaEntrega = v.fechaHoraEntrega || v.fechaEntrega || v.entregadoEn || ordenTaller?.fechaHoraEntregaSucursal || ordenTaller?.fechaEntregaSucursal || '';
-            const yaEntregado = String(v.estadoTaller || v.estado || '').toLowerCase().includes('entregad') || Boolean(v.flujoTallerCompletado);
+            const yaEntregado = estadoNotaVenta(v) === 'ENTREGADA';
             if (yaEntregado) {
                 eventos.push({
                     orden: 9,
@@ -858,6 +932,7 @@
         function renderHistorialVentas() {
             const tbody = document.getElementById('ventasTableBody');
             if (!tbody) return;
+            document.getElementById('btnCargarMasVentas').classList.toggle('hidden', !siguientePagina);
             tbody.innerHTML = '';
 
 
@@ -866,13 +941,19 @@
             const esAdmin = tieneAccesoGlobalSucursales(currentUser);
             const ambito = esAdmin ? (document.getElementById('filterAmbitoSucursal')?.value || 'ACTIVA') : 'ACTIVA';
             const usuarioFiltro = document.getElementById('filterUsuario')?.value || 'TODOS';
+            const estadoFiltro = document.getElementById('filterEstadoVenta').value;
             const search = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
 
             let sumaTotal = 0;
             let contador = 0;
 
             const filtered = ventasGlobales.filter((v, index) => {
-                if (v.flujoTallerCompletado || /^entregad[oa]$/i.test(String(v.estadoTaller || '').trim())) return false;
+                const estado = estadoNotaVenta(v);
+                const nota = normalizarNota(v);
+                const coincideNota = Boolean(search) && nota.includes(search);
+                const buscaFolio = coincideNota && (search === nota || /[0-9]/.test(search));
+                const busquedaEntrega = estadoFiltro === 'ACTIVA' && estado === 'ENTREGADA' && buscaFolio;
+                if (estadoFiltro !== 'TODAS' && estadoFiltro !== estado && !busquedaEntrega) return false;
                 v.originalIndex = index;
                 const vSucursal = v.sucursalId || TALLER_MATRIZ.id;
                 const rutaVinculada = obtenerRutaVenta(v);
@@ -904,7 +985,7 @@
 
                 const rutaTexto = rutaVinculada ? `${rutaVinculada.folio || ''} ${rutaVinculada.codigo || ''} ${rutaVinculada.nombre || ''} ${rutaVinculada.estatus || rutaVinculada.estado || ''}` : '';
                 let textoCompleto = `${v.fecha || ''} ${v.nota || ''} ${v.paciente || ''} ${v.detalle || ''} ${v.vendedor || ''} ${v.sucursalNombre || ''} ${rutaTexto} ${articulosTexto}`.toLowerCase();
-                let matchSearch = textoCompleto.includes(search);
+                const matchSearch = coincideNota || textoCompleto.includes(search);
 
                 return matchFecha && matchUsuario && matchSearch;
             });
@@ -918,22 +999,19 @@
             }
 
             filtered.forEach(v => {
-                let totalVenta = Number(v.total) || 0;
-                let saldoPendiente = Number(v.saldoPendiente) || 0;
+                const totalVenta = Number(v.total) || 0;
+                const saldoPendiente = Number(v.saldoPendiente) || 0;
+                const estado = estadoNotaVenta(v);
                 const sucNom = v.sucursalNombre || TALLER_MATRIZ.nombre;
                 const rutaVinculada = obtenerRutaVenta(v);
                 const ordenTaller = ordenesTallerDB.find(o => coincideConVenta(v, o)) || null;
                 const fechaEntrega = v.fechaHoraEntrega || v.fechaEntrega || v.entregadoEn || ordenTaller?.fechaHoraEntregaSucursal || ordenTaller?.fechaEntregaSucursal || ordenTaller?.fechaEntrega || '';
                 
-                if (v.cancelada) {
-                    totalVenta = 0;
-                } else {
-                    sumaTotal += totalVenta;
-                }
+                if (estado !== 'CANCELADA') sumaTotal += totalVenta;
                 contador++;
 
                 let estadoPagoHTML = '';
-                if (v.cancelada) {
+                if (estado === 'CANCELADA') {
                     estadoPagoHTML = `<span class="bg-rose-100 text-rose-800 px-2.5 py-1 rounded-full font-bold text-[10px]">Cancelada</span>`;
                 } else if (saldoPendiente > 0) {
                     estadoPagoHTML = `<span class="bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-bold text-[10px]">Anticipo (Resta: $${saldoPendiente.toFixed(2)})</span>`;
@@ -951,12 +1029,15 @@
                     : `<div class="text-[10px] text-slate-400 mt-0.5">Entrega: Pendiente</div>`;
 
                 tbody.innerHTML += `
-                    <tr class="border-b hover:bg-betesda-softgreen ${v.cancelada ? 'opacity-60 bg-rose-50/50' : ''}">
+                    <tr class="border-b hover:bg-betesda-softgreen ${estado === 'CANCELADA' ? 'opacity-60 bg-rose-50/50' : ''}">
                         <td class="p-3 font-mono text-slate-700">
                             <div class="font-bold">Inicio: ${escapeHTML(fechaInicioTexto)}</div>
                             ${fechaEntregaHTML}
                         </td>
-                        <td class="p-3 font-bold text-betesda-green">${escapeHTML(v.nota || 'S/N')}</td>
+                        <td class="p-3 font-bold text-betesda-green">
+                            ${escapeHTML(v.nota || v.folio || 'S/N')}
+                            ${estado === 'ENTREGADA' ? '<span class="block text-[10px] font-medium text-slate-600">Entregada</span>' : ''}
+                        </td>
                         <td class="p-3">
                             <span class="bg-betesda-softgreen text-betesda-darkgreen border border-betesda-lightgreen font-bold text-[10px] px-2 py-0.5 rounded-full whitespace-nowrap">${escapeHTML(sucNom)}</span>
                             ${rutaBadge}
