@@ -187,7 +187,7 @@ router.post('/', async (req, res, next) => {
   const messenger=String(body.mensajero||'').trim(); const priority=String(body.prioridad||'').trim();
   const status=statusCodes[body.estatus]||'BORRADOR'; const items=Array.isArray(body.items)?body.items:[];
   const moveInventory=type==='Traspaso de Inventario';
-  if(!type||type.length>120||!origin||!destination||origin===destination||messenger.length>120||!items.length||items.length>200||!['BORRADOR','EN_RUTA'].includes(status)|| (moveInventory&&type!=='Traspaso de Inventario'))
+  if(!type||type.length>120||!origin||!destination||origin===destination||messenger.length>120||priority.length>50||!items.length||items.length>200||!['BORRADOR','EN_RUTA'].includes(status))
     return res.status(400).json({error:'Revisa tipo, sucursales, mensajero y partidas de la ruta.'});
   const connection=await pool.getConnection();
   try{
@@ -196,13 +196,20 @@ router.post('/', async (req, res, next) => {
     if(!o||!d)throw Object.assign(new Error('No tienes acceso a la sucursal origen o la sucursal destino no está activa.'),{statusCode:403});
     const clean=[];
     for(const it of items){
-      const qty=Number(it.cantidad),articleId=it.articuloId?Number(it.articuloId):null;
+      if(!it||typeof it!=='object')
+        throw Object.assign(new Error('La ruta incluye una partida inválida.'),{statusCode:400});
+      const qty=Number(it.cantidad);
       const code=String(it.codigo||'').trim().slice(0,120),description=String(it.descripcion||'').trim().slice(0,255),itemType=String(it.tipo||'Manual').slice(0,40);
       const branch=String(it.sucursalId||origin);
       if(!Number.isFinite(qty)||qty<=0||qty>999999||!description||!['Producto','Trabajo RX','Manual'].includes(itemType)||!await activeBranch(connection,branch))
         throw Object.assign(new Error('Una partida tiene cantidad, tipo o sucursal de referencia inválidos.'),{statusCode:400});
-      if(moveInventory&&itemType==='Producto'&&(!Number.isSafeInteger(articleId)||articleId<=0))
-        throw Object.assign(new Error('Cada producto del traspaso debe estar vinculado a un artículo del catálogo.'),{statusCode:400});
+      const articleId=itemType==='Producto'&&it.articuloId?Number(it.articuloId):null;
+      if((moveInventory&&itemType!=='Producto')||(itemType==='Producto'&&(!Number.isSafeInteger(articleId)||articleId<=0)))
+        throw Object.assign(new Error('Selecciona los productos de inventario desde el catálogo de la sucursal origen.'),{statusCode:400});
+      if(articleId!==null){
+        const [articles]=await connection.execute('SELECT id FROM articulos WHERE id=? AND activo=1 LOCK IN SHARE MODE',[articleId]);
+        if(!articles.length)throw Object.assign(new Error('Un artículo de la ruta ya no está activo en el catálogo.'),{statusCode:409});
+      }
       clean.push({qty,articleId,code,description,itemType,branch,lote:String(it.lote||'').trim().slice(0,100)});
     }
     if(type==='Envío RX a Taller Matriz'||type==='Retorno Trabajo Terminado'){
@@ -213,8 +220,12 @@ router.post('/', async (req, res, next) => {
         throw Object.assign(new Error('La ruta de envío de trabajos RX debe tener como destino la sucursal Matriz.'),{statusCode:409});
       if(type==='Retorno Trabajo Terminado'&&String(origin)!==String(matrixId))
         throw Object.assign(new Error('La ruta de regreso de trabajos terminados debe salir de la sucursal Matriz.'),{statusCode:409});
-      for(const it of clean){
+      const folios=new Set();
+      for(const it of [...clean].sort((a,b)=>a.code.localeCompare(b.code))){
         if(it.itemType!=='Trabajo RX'||!it.code)throw Object.assign(new Error('Las rutas de Taller deben incluir partidas de Trabajo RX con número de nota.'),{statusCode:400});
+        const note=it.code.toUpperCase();
+        if(folios.has(note))throw Object.assign(new Error(`La venta ${it.code} está repetida en la ruta.`),{statusCode:400});
+        folios.add(note);
         const expectedBranch=type==='Envío RX a Taller Matriz'?origin:destination;
         if(String(it.branch)!==String(expectedBranch))throw Object.assign(new Error('La sucursal de referencia de la nota no coincide con el recorrido de la ruta.'),{statusCode:400});
         const [sales]=await connection.execute(`SELECT id,estado_taller,estado_ruta,requiere_flujo_taller FROM ventas
@@ -234,40 +245,46 @@ router.post('/', async (req, res, next) => {
       }
     }
     const folio=`RUT-${new Date().toISOString().replace(/[-:T.Z]/g,'').slice(0,14)}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const dispatched=status==='EN_RUTA';
+    const dispatchDate=dispatched?'NOW()':'NULL';
     const [created]=await connection.execute(`INSERT INTO rutas (folio,tipo,origen_id,destino_id,mensajero,prioridad,estatus,notas,mover_inventario,creada_por,despachada_en,despachada_por)
-      VALUES (?,?,?,?,?,?,?,?,?,?,IF(?='EN_RUTA',NOW(),NULL),IF(?='EN_RUTA',?,NULL))`,
-      [folio,type,origin,destination,messenger||null,priority||null,status,String(body.notas||'').trim()||null,moveInventory?1:0,req.authUser.id,status,status,req.authUser.id]);
+      VALUES (?,?,?,?,?,?,?,?,?,?,${dispatchDate},?)`,
+      [folio,type,origin,destination,messenger||null,priority||null,status,String(body.notas||'').trim()||null,moveInventory?1:0,req.authUser.id,dispatched?req.authUser.id:null]);
     for(const it of clean) await connection.execute(`INSERT INTO ruta_detalles (ruta_id,articulo_id,folio_referencia,tipo_item,sucursal_referencia_id,descripcion_snapshot,cantidad,lote)
       VALUES (?,?,?,?,?,?,?,?)`,[created.insertId,it.articleId,it.code||null,it.itemType,it.branch,it.description,it.qty,it.lote]);
-    if(status==='EN_RUTA'){
-      const [routeRows]=await connection.execute('SELECT * FROM rutas WHERE id=?',[created.insertId]);
-      await updateSalesAndWorkshop(connection,routeRows[0],clean.map(it=>({folio_referencia:it.code,sucursal_referencia_id:it.branch,tipo_item:it.itemType})),status,req.authUser.id);
+    if(dispatched){
+      await updateSalesAndWorkshop(connection,{tipo:type,origen_id:origin,destino_id:destination,folio},
+        clean.map(it=>({folio_referencia:it.code,sucursal_referencia_id:it.branch,tipo_item:it.itemType})),status,req.authUser.id);
     }
     const eventTitle=status==='EN_RUTA'?'Ruta despachada':'Ruta creada';
     await connection.execute('INSERT INTO ruta_eventos (ruta_id,usuario_id,estatus_anterior,estatus_nuevo,titulo,detalle) VALUES (?,?,NULL,?,?,?)',
       [created.insertId,req.authUser.id,status,eventTitle,`Ruta ${folio} creada; ${clean.length} partidas.`]);
     await connection.execute('INSERT INTO auditoria_eventos (sucursal_id,usuario_id,accion,detalle) VALUES (?,?,?,?)',
       [origin,req.authUser.id,'Ruta creada',`${folio}: ${o.nombre} -> ${d.nombre}; ${type}.`]);
-    await connection.commit();
-    const [rows]=await pool.execute(`SELECT r.*,o.nombre origen_nombre,d.nombre destino_nombre,
+    const [rows]=await connection.execute(`SELECT r.*,o.nombre origen_nombre,d.nombre destino_nombre,
       DATE_FORMAT(r.creada_en,'%d/%m/%Y %H:%i') fecha_creacion,DATE_FORMAT(r.creada_en,'%Y-%m-%dT%H:%i:%s') fecha_creacion_iso,
-      u.usuario creado_por_usuario,u.usuario despachado_por_usuario,'' recibido_por_usuario FROM rutas r
-      JOIN sucursales o ON o.id=r.origen_id JOIN sucursales d ON d.id=r.destino_id LEFT JOIN usuarios u ON u.id=r.creada_por WHERE r.id=?`,[created.insertId]);
+      u.usuario creado_por_usuario,ud.usuario despachado_por_usuario,'' recibido_por_usuario FROM rutas r
+      JOIN sucursales o ON o.id=r.origen_id JOIN sucursales d ON d.id=r.destino_id LEFT JOIN usuarios u ON u.id=r.creada_por
+      LEFT JOIN usuarios ud ON ud.id=r.despachada_por WHERE r.id=?`,[created.insertId]);
     const itemMap=new Map([[String(created.insertId),clean.map(it=>({codigo:it.code,articuloId:it.articleId?String(it.articleId):null,lote:it.lote,sucursalId:it.branch,descripcion:it.description,cantidad:it.qty,tipo:it.itemType}))]]);
-    res.status(201).json({ok:true,ruta:mapRoute(rows[0],itemMap,new Map())});
+    const result=mapRoute(rows[0],itemMap,new Map());
+    await connection.commit();
+    res.status(201).json({ok:true,ruta:result});
   }catch(error){await connection.rollback();if(error.statusCode)return res.status(error.statusCode).json({error:error.message});next(error);}finally{connection.release();}
 });
 
 async function updateSalesAndWorkshop(connection, route, details, state, userId) {
+  const returnToBranch=route.tipo==='Retorno Trabajo Terminado';
+  const referenceBranch=returnToBranch?route.destino_id:route.origen_id;
   for(const detail of details){
-    if(!detail.folio_referencia)continue;
-    const [sales]=await connection.execute('SELECT id,estado_taller FROM ventas WHERE folio=? AND sucursal_id=? AND estado<>\'CANCELADA\' FOR UPDATE',[detail.folio_referencia,detail.sucursal_referencia_id||route.origen_id]);
+    if(!detail.folio_referencia||detail.tipo_item==='Producto')continue;
+    const [sales]=await connection.execute('SELECT id,estado_taller FROM ventas WHERE folio=? AND sucursal_id=? AND estado<>\'CANCELADA\' FOR UPDATE',[detail.folio_referencia,detail.sucursal_referencia_id||referenceBranch]);
     for(const sale of sales){
       if(route.tipo==='Envío RX a Taller Matriz'&&state==='RECIBIDA'){
         await connection.execute("UPDATE ventas SET estado_ruta='RECIBIDO_EN_MATRIZ',estado_taller='Aceptada en Matriz' WHERE id=?",[sale.id]);
         const [orders]=await connection.execute('SELECT ot.id FROM ordenes_taller ot JOIN venta_detalles vd ON vd.id=ot.venta_detalle_id WHERE vd.venta_id=? FOR UPDATE',[sale.id]);
         for(const order of orders){await connection.execute("INSERT INTO taller_eventos (orden_taller_id,usuario_id,estado,titulo,detalle) VALUES (?,?,?,'Recepción en Matriz',?)",[order.id,userId,'Aceptada en Matriz',`Recibido mediante ruta ${route.folio}; pendiente de aceptación por Taller.`]);}
-      } else if(route.tipo==='Retorno Trabajo Terminado'&&state==='RECIBIDA'){
+      } else if(returnToBranch&&state==='RECIBIDA'){
         await connection.execute("UPDATE ventas SET estado_ruta='RECIBIDO_EN_SUCURSAL',estado_taller=IF(estado_taller='Entregado','Entregado','Pendiente de entrega') WHERE id=?",[sale.id]);
       } else if(state==='EN_RUTA') await connection.execute('UPDATE ventas SET estado_ruta=? WHERE id=?',[route.tipo==='Envío RX a Taller Matriz'?'EN_RUTA_A_MATRIZ':route.tipo==='Retorno Trabajo Terminado'?'EN_RUTA_A_SUCURSAL':'EN_RUTA',sale.id]);
       else if(state==='CANCELADA') await connection.execute("UPDATE ventas SET estado_ruta='ESPERA_DE_RUTA' WHERE id=?",[sale.id]);
@@ -343,18 +360,17 @@ router.patch('/:id/status', async (req,res,next)=>{
     if(!(await branchAccess(connection,req.authUser,branch)) || (newState==='RECIBIDA'&&!(await mayReceive(connection,req.authUser,branch)))){await connection.rollback();return res.status(403).json({error:'No tienes permiso para realizar este movimiento en la sucursal destino.'});}
     const valid=(newState==='EN_RUTA'&&route.estatus==='BORRADOR')||(newState==='RECIBIDA'&&route.estatus==='EN_RUTA')||(newState==='CANCELADA'&&route.estatus==='BORRADOR');
     if(!valid){await connection.rollback();return res.status(409).json({error:'La ruta ya no permite este cambio de estado.'});}
-    if(newState==='RECIBIDA'){
-      const [details]=await connection.execute('SELECT * FROM ruta_detalles WHERE ruta_id=? ORDER BY id',[id]);
-      await transferStock(connection,route,details,req.authUser.id);await updateSalesAndWorkshop(connection,route,details,newState,req.authUser.id);
-    }
-    if(newState==='CANCELADA'){
-      const [details]=await connection.execute('SELECT * FROM ruta_detalles WHERE ruta_id=? ORDER BY id',[id]);
-      await updateSalesAndWorkshop(connection,route,details,newState,req.authUser.id);
-    }
+    const [details]=await connection.execute('SELECT * FROM ruta_detalles WHERE ruta_id=? ORDER BY id',[id]);
+    if(newState==='RECIBIDA')await transferStock(connection,route,details,req.authUser.id);
+    await updateSalesAndWorkshop(connection,route,details,newState,req.authUser.id);
     const previous=route.estatus;
-    await connection.execute(`UPDATE rutas SET estatus=?,mover_inventario=IF(tipo='Traspaso de Inventario',1,mover_inventario),despachada_en=IF(?='EN_RUTA',NOW(),despachada_en),despachada_por=IF(?='EN_RUTA',?,despachada_por),
-      recibida_en=IF(?='RECIBIDA',NOW(),recibida_en),recibida_por=IF(?='RECIBIDA',?,recibida_por) WHERE id=?`,
-      [newState,newState,newState,req.authUser.id,newState,newState,req.authUser.id,id]);
+    const eventFields={
+      EN_RUTA:',despachada_en=NOW(),despachada_por=?',
+      RECIBIDA:',recibida_en=NOW(),recibida_por=?',
+      CANCELADA:''
+    };
+    const params=newState==='CANCELADA'?[newState,id]:[newState,req.authUser.id,id];
+    await connection.execute(`UPDATE rutas SET estatus=?,mover_inventario=IF(tipo='Traspaso de Inventario',1,mover_inventario)${eventFields[newState]} WHERE id=?`,params);
     await connection.execute('INSERT INTO ruta_eventos (ruta_id,usuario_id,estatus_anterior,estatus_nuevo,titulo,detalle) VALUES (?,?,?,?,?,?)',
       [id,req.authUser.id,previous,newState,newState==='EN_RUTA'?'Ruta despachada':newState==='RECIBIDA'?'Ruta recibida':'Ruta cancelada',null]);
     await connection.execute('INSERT INTO auditoria_eventos (sucursal_id,usuario_id,accion,detalle) VALUES (?,?,?,?)',

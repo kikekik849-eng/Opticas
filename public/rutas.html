@@ -1628,6 +1628,8 @@
         }
 
         async function guardarOrdenRuta() {
+            const boton = document.querySelector('#formNuevaRuta button[type="submit"]');
+            if (boton.disabled) return;
             const body = {
                 tipo: document.getElementById('rutaTipo').value,
                 origenId: String(document.getElementById('rutaOrigen').value || '').trim().toUpperCase(),
@@ -1645,13 +1647,26 @@
             if (body.tipo === 'Retorno Trabajo Terminado' && body.origenId === 'SUC-001' && body.destinoId === 'SUC-001') {
                 showToast('No se permite Retorno Trabajo Terminado de Matriz a Matriz.', 'error'); return;
             }
+            boton.disabled = true;
+            let result;
             try {
-                const result = await apiRequest('/api/routes', { method: 'POST', body: JSON.stringify(body) });
-                rutasDB.unshift(result.ruta);
-                cerrarModalNuevaRuta();
+                result = await apiRequest('/api/routes', { method: 'POST', body: JSON.stringify(body) });
+            } catch (error) {
+                showToast(error.message || 'No se pudo guardar la ruta.', 'error');
+                return;
+            } finally {
+                boton.disabled = false;
+            }
+            rutasDB.unshift(result.ruta);
+            cerrarModalNuevaRuta();
+            try {
                 await cargarDatosRutas();
                 showToast('Orden de ruta ' + result.ruta.folio + ' registrada correctamente', 'success');
-            } catch (error) { showToast(error.message || 'No se pudo guardar la ruta.', 'error'); }
+            } catch {
+                actualizarEstadisticasRutas();
+                renderRutas();
+                showToast('Se registró la ruta ' + result.ruta.folio + '. No se pudo actualizar la lista.', 'info');
+            }
         }
 
         function extraerNotasIndividualesDeRuta(ruta) {

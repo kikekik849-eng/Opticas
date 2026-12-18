@@ -128,7 +128,7 @@ app.get('/', (req, res) => {
 app.use(express.static(publicDir));
 
 app.use((error, req, res, next) => {
-  console.error('Error del servidor:', error.code, error.message);
+  console.error('Error del servidor:', req.method, req.path, error.code, error.message);
 
   res.status(500).json({
     ok: false,
