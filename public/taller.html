@@ -28,38 +28,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
-        @media print {
-            @page {
-                size: 80mm 200mm;
-                margin: 0mm;
-            }
-            body, html {
-                width: 80mm;
-                height: 200mm;
-                margin: 0 !important;
-                padding: 0 !important;
-                overflow: hidden !important;
-            }
-            body * { visibility: hidden; }
-            #printArea, #printArea * { visibility: visible; }
-            #printArea {
-                display: block !important;
-                position: absolute !important;
-                left: 0 !important;
-                top: 0 !important;
-                width: 76mm !important;
-                max-width: 76mm !important;
-                height: 196mm !important;
-                max-height: 196mm !important;
-                margin: 0 auto !important;
-                padding: 2mm !important;
-                background: white !important;
-                overflow: hidden !important;
-                page-break-after: avoid !important;
-                page-break-inside: avoid !important;
-            }
-            .no-print { display: none !important; }
-        }
     </style>
 <style>
 #sidebar a[data-module],#sidebar .module-link{box-sizing:border-box;min-height:2.75rem;border-radius:1rem;padding:.65rem .75rem;gap:.75rem;font-size:.75rem!important;font-weight:700;line-height:1.25rem;color:#475569;background:transparent;border:2px solid transparent;transition:background-color .2s,color .2s,border-color .2s}
@@ -76,8 +44,10 @@
  #sidebar:not([class~="md:w-64"])>div:first-child,#sidebar:not([class~="md:w-64"]) a[data-module] span{display:none}
 }
 </style>
+    <link rel="stylesheet" href="ticket-termico.css">
+    <script src="ticket-termico.js" defer></script>
 </head>
-<body class="bg-betesda-softgreen text-betesda-charcoal min-h-screen flex flex-col overflow-hidden">
+<body class="ticket-termico bg-betesda-softgreen text-betesda-charcoal min-h-screen flex flex-col overflow-hidden">
 
     <!-- LOGIN SCREEN -->
     <div id="loginScreen" class="fixed inset-0 z-50 bg-betesda-green flex items-center justify-center p-4">
@@ -300,7 +270,7 @@
 
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="cerrarModalTerminado()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2.5 rounded-xl text-xs">Cancelar</button>
-                <button type="button" onclick="ejecutarMarcarTerminado()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs shadow">Confirmar y Pasar a En Espera de Envío</button>
+                <button type="button" onclick="ejecutarMarcarTerminado(this)" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs shadow">Confirmar y Pasar a En Espera de Envío</button>
             </div>
         </div>
     </div>
@@ -347,12 +317,13 @@
         function formatearFechaHora(value) {
             if (!value) return '';
             const raw = String(value).trim();
-            const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-            const dayFirst = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
-            if (dateOnly) {
-                const date = new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]));
-                return new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+            const local = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2})?)?$/);
+            if (local) {
+                const [, year, month, day, hour, minute] = local;
+                const dateText = `${day}/${month}/${year}`;
+                return hour === undefined ? dateText : `${dateText}, ${hour}:${minute}`;
             }
+            const dayFirst = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
             const date = dayFirst
                 ? new Date(Number(dayFirst[3]), Number(dayFirst[2]) - 1, Number(dayFirst[1]), Number(dayFirst[4] || 0), Number(dayFirst[5] || 0), Number(dayFirst[6] || 0))
                 : new Date(raw);
@@ -757,7 +728,7 @@
             const query = (document.getElementById('busquedaTerminadasInput')?.value || '').toLowerCase().trim();
 
             let ordenesTerminadas = todas.filter(v =>
-                (v.estadoTaller === 'En Espera' || v.estadoTaller === 'Entregado' || v.tallerTerminado === true) &&
+                v.estadoTaller !== 'Entregado' && (v.estadoTaller === 'En Espera' || v.tallerTerminado === true) &&
                 filtrarPorPermisoSucursal(v)
             );
 
@@ -789,9 +760,7 @@
 
                 const estadoBadge = enRuta
                     ? `<span class="text-[9px] bg-sky-100 text-sky-800 font-extrabold px-1.5 py-0.5 rounded border border-sky-200"><i class="fa-solid fa-truck-fast"></i> En Ruta</span>`
-                    : (v.estadoTaller === 'Entregado'
-                        ? `<span class="text-[9px] bg-emerald-100 text-betesda-green font-extrabold px-1.5 py-0.5 rounded border border-emerald-200">Entregado</span>`
-                        : `<span class="text-[9px] bg-blue-100 text-blue-800 font-extrabold px-1.5 py-0.5 rounded border border-blue-200">En espera de envío</span>`);
+                    : `<span class="text-[9px] bg-blue-100 text-blue-800 font-extrabold px-1.5 py-0.5 rounded border border-blue-200">En espera de envío</span>`;
 
                 contenedor.innerHTML += `
                     <div data-orden-key-terminada="${escapeHTML(v.ordenKey)}" class="item-orden-terminada ${activeClass} p-2.5 rounded-xl cursor-pointer transition space-y-1">
@@ -878,9 +847,9 @@
             micasItems.forEach((item) => {
                 const od = item.rx?.od || {};
                 const oi = item.rx?.oi || {};
-                const rxInfo = item.rx ? `
+                const rxInfo = `
                     <div class="mt-2 bg-white border border-slate-300 p-2.5 rounded-xl text-xs font-mono text-slate-700 shadow-inner">
-                        <div class="font-bold text-betesda-green border-b border-slate-200 pb-1 mb-1.5 uppercase text-[11px]">GRADUACIÓN (RX) - ${escapeHTML(item.rx.tipoArmazon || 'Armazón')}</div>
+                        <div class="font-bold text-betesda-green border-b border-slate-200 pb-1 mb-1.5 uppercase text-[11px]">GRADUACIÓN (RX) - ${escapeHTML(item.rx?.tipoArmazon || item.tipoArmazonVenta || 'Armazón')}</div>
                         <div class="overflow-x-auto w-full">
                             <table class="w-full text-center border-collapse text-xs min-w-[280px]">
                                 <thead>
@@ -897,27 +866,27 @@
                                 <tbody>
                                     <tr>
                                         <td class="border border-black p-1 font-bold bg-slate-100">OD</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.esf || '0.00')}</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.cil || '0.00')}</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.eje || '-')}</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.add || '-')}</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.ao || '-')}</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(od.di || '-')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(od.esf))}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(od.cil))}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(od.eje))}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(od.add))}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(od.ao))}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(od.di))}</td>
                                     </tr>
                                     <tr>
                                         <td class="border border-black p-1 font-bold bg-slate-100">OI</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.esf || '0.00')}</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.cil || '0.00')}</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.eje || '-')}</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.add || '-')}</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.ao || '-')}</td>
-                                        <td class="border border-black p-1 font-bold">${escapeHTML(oi.di || '-')}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(oi.esf))}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(oi.cil))}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(oi.eje))}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(oi.add))}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(oi.ao))}</td>
+                                        <td class="border border-black p-1 font-bold">${escapeHTML(formatearValorRxLab(oi.di))}</td>
                                     </tr>
                                 </tbody>
                             </table>
                         </div>
                     </div>
-                ` : `<div class="italic text-slate-400 text-xs mt-1">Sin graduación específica registrada.</div>`;
+                `;
 
                 detalleMicasHtml += `
                     <div class="p-2.5 bg-white border border-betesda-lightgreen rounded-xl space-y-1 shadow-sm">
@@ -987,14 +956,16 @@
             document.getElementById('modalConfirmarTerminado').classList.add('hidden');
         }
 
-        async function ejecutarMarcarTerminado(){
+        async function ejecutarMarcarTerminado(boton){
             if(!ordenSeleccionadaKey)return; const order=obtenerOrdenPorKey(ordenSeleccionadaKey); if(!order)return;
             const validation=puedeMarcarTerminadoOrden(order); if(!validation.permitido){cerrarModalTerminado();showToast(validation.motivo,'error');return;}
             const input=document.getElementById('inputConfirmarNota').value.trim();
             if(input.toUpperCase()!==String(order.nota).toUpperCase()){showToast('El número de nota ingresado no coincide.','error');return;}
+            boton.disabled = true;
             try { await actualizarEstadoOrden(order.id,'En Espera'); }
             catch(error) { showToast(error.message,'error'); return; }
-            cerrarModalTerminado(); showToast('Orden '+order.nota+' ('+order.sucursalNombre+') terminada • En espera de envío','success');
+            finally { boton.disabled = false; }
+            cerrarModalTerminado(); showToast('Orden '+order.nota+' ('+order.sucursalNombre+') marcada como terminada.','success');
             ordenSeleccionadaKey=null; actualizarBotonesAccionVistaPrevia(null);
             document.getElementById('contenedorDetalleTaller').innerHTML='<i class="fa-solid fa-glasses text-3xl mb-1 text-slate-300"></i><span>Selecciona una orden de la lista izquierda o inferior para visualizar su información.</span>';
             document.getElementById('contenedorDetalleTaller').classList.add('flex','items-center','justify-center');
@@ -1015,9 +986,9 @@
             micasItems.forEach((item) => {
                 const od = item.rx?.od || {};
                 const oi = item.rx?.oi || {};
-                const rxInfo = item.rx ? `
+                const rxInfo = `
                     <div style="margin-top: 6px; border: 1px solid #000; padding: 6px; font-size: 15px; font-family: monospace;">
-                        <div style="font-weight: 900; border-bottom: 1px solid #000; margin-bottom: 4px; text-transform: uppercase; font-size: 14px;">GRADUACIÓN (RX) - ${escapeHTML(item.rx.tipoArmazon || 'Armazón')}</div>
+                        <div style="font-weight: 900; border-bottom: 1px solid #000; margin-bottom: 4px; text-transform: uppercase; font-size: 14px;">GRADUACIÓN (RX) - ${escapeHTML(item.rx?.tipoArmazon || item.tipoArmazonVenta || 'Armazón')}</div>
                         <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 15px; margin-top: 3px;">
                             <thead>
                                 <tr style="background: #ffffff; color: #000000; border-bottom: 2px solid #000;">
@@ -1033,26 +1004,26 @@
                             <tbody>
                                 <tr>
                                     <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">OD</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.esf || '0.00')}</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.cil || '0.00')}</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.eje || '-')}</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.add || '-')}</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.ao || '-')}</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(od.di || '-')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(od.esf))}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(od.cil))}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(od.eje))}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(od.add))}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(od.ao))}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(od.di))}</td>
                                 </tr>
                                 <tr>
                                     <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">OI</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.esf || '0.00')}</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.cil || '0.00')}</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.eje || '-')}</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.add || '-')}</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.ao || '-')}</td>
-                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(oi.di || '-')}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(oi.esf))}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(oi.cil))}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(oi.eje))}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(oi.add))}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(oi.ao))}</td>
+                                    <td style="border: 1px solid #000; padding: 3px; font-weight: bold;">${escapeHTML(formatearValorRxLab(oi.di))}</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
-                ` : `<div style="font-style: italic; font-size: 11px; margin-top: 4px;">Sin graduación específica registrada.</div>`;
+                `;
 
                 detalleMicasHtml += `
                     <div style="margin-bottom: 8px; border-bottom: 1px dashed #000; padding-bottom: 6px;">
@@ -1099,7 +1070,7 @@
             `;
 
             registrarAuditoria('Impresión de Orden de Taller', `Se imprimió la orden de laboratorio ${venta.nota} (${sucNombre}).`);
-            setTimeout(() => { window.print(); }, 200);
+            imprimirTicketTermico();
             showToast(`Imprimiendo Orden de Laboratorio para ${venta.nota}`, "success");
         }
 

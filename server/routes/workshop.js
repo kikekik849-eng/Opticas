@@ -42,9 +42,10 @@ router.get('/', async (req, res, next) => {
         WHERE rd.folio_referencia=v.folio AND (r.origen_id IN (${branchIds.map(() => '?').join(',')}) OR r.destino_id IN (${branchIds.map(() => '?').join(',')}))))`;
     const params = req.authUser.acceso_global_sucursales ? [] : [...branchIds, ...branchIds, ...branchIds];
     const [rows] = await pool.execute(`SELECT ot.id orden_id,ot.venta_detalle_id,ot.sucursal_origen_id,ot.sucursal_taller_id,ot.estado estado_orden,
-      ot.fecha_creacion,ot.fecha_entrega,vd.venta_id,vd.articulo_id,vd.tipo_articulo,vd.descripcion_snapshot,vd.sku_snapshot,
-      vd.cantidad,vd.precio_unitario,vd.total_linea,vd.modalidad_mica,vd.presentacion_snapshot,a.categoria_id,v.folio,v.sucursal_id,v.fecha,
-      v.fecha_entrega entrega_venta,v.paciente_nombre,v.paciente_telefono,v.paciente_direccion,v.paciente_edad,v.vendedor,
+      DATE_FORMAT(ot.fecha_entrega,'%Y-%m-%d') fecha_entrega,vd.venta_id,vd.articulo_id,vd.tipo_articulo,vd.descripcion_snapshot,vd.sku_snapshot,
+      vd.cantidad,vd.precio_unitario,vd.total_linea,vd.modalidad_mica,vd.presentacion_snapshot,a.categoria_id,v.folio,v.sucursal_id,
+      DATE_FORMAT(v.fecha,'%Y-%m-%dT%H:%i:%s') fecha,
+      DATE_FORMAT(v.fecha_entrega,'%Y-%m-%d') entrega_venta,v.paciente_nombre,v.paciente_telefono,v.paciente_direccion,v.paciente_edad,v.vendedor,
       v.total,(SELECT COALESCE(SUM(CASE WHEN p.tipo='PAGO' THEN p.monto ELSE -p.monto END),0) FROM venta_pagos p WHERE p.venta_id=v.id) pagado,
       EXISTS(SELECT 1 FROM rutas r JOIN ruta_detalles rd ON rd.ruta_id=r.id WHERE r.tipo='Envío RX a Taller Matriz'
         AND r.estatus='RECIBIDA' AND rd.folio_referencia=v.folio AND COALESCE(rd.sucursal_referencia_id,r.origen_id)=v.sucursal_id) recibida_ruta_matriz,
@@ -173,10 +174,10 @@ router.patch('/:id/estado', async (req, res, next) => {
   try {
     await connection.beginTransaction();
     const [rows] = await connection.execute(`SELECT ot.id,ot.estado,ot.sucursal_origen_id,ot.sucursal_taller_id,vd.venta_id,v.folio,
-      v.sucursal_id,v.total,
+      v.sucursal_id,v.total,v.estado_taller,
       (SELECT COALESCE(SUM(CASE WHEN p.tipo='PAGO' THEN p.monto ELSE -p.monto END),0) FROM venta_pagos p WHERE p.venta_id=v.id) pagado,
       EXISTS(SELECT 1 FROM ruta_detalles rd JOIN rutas r ON r.id=rd.ruta_id
-        WHERE rd.folio_referencia=v.folio AND rd.sucursal_referencia_id=v.sucursal_id
+        WHERE rd.folio_referencia=v.folio AND COALESCE(rd.sucursal_referencia_id,r.origen_id)=v.sucursal_id
           AND r.tipo='Envío RX a Taller Matriz' AND r.estatus='RECIBIDA') AS recibida_ruta
       ,EXISTS(SELECT 1 FROM ruta_detalles rd JOIN rutas r ON r.id=rd.ruta_id
         WHERE rd.folio_referencia=v.folio AND COALESCE(rd.sucursal_referencia_id,r.destino_id)=v.sucursal_id
@@ -201,11 +202,16 @@ router.patch('/:id/estado', async (req, res, next) => {
     }
     const orderIds = saleOrders.map(row => row.id);
     if (!orderIds.length) throw Object.assign(new Error('La orden no tiene partidas de taller.'), { statusCode: 409 });
-    const marks = orderIds.map(() => '?').join(',');
-    await connection.execute(`UPDATE ordenes_taller SET estado=?,fecha_entrega=IF(?='Entregado',CURRENT_DATE,fecha_entrega) WHERE id IN (${marks})`, [state, state, ...orderIds]);
     const saleWorkshopState = state === 'En Espera'
       ? (String(order.sucursal_origen_id) === String(order.sucursal_taller_id) ? 'Pendiente de entrega' : 'Terminado · En espera de envío a sucursal')
       : state;
+    if (state === 'En Espera' && order.estado_taller === saleWorkshopState && priorStates.every(previousState => previousState === state)) {
+      await connection.commit();
+      return res.json({ ok: true, estado: state });
+    }
+    const marks = orderIds.map(() => '?').join(',');
+    const deliveryDateUpdate = state === 'Entregado' ? ',fecha_entrega=CURRENT_DATE' : '';
+    await connection.execute(`UPDATE ordenes_taller SET estado=?${deliveryDateUpdate} WHERE id IN (${marks})`, [state, ...orderIds]);
     await connection.execute('UPDATE ventas SET estado_taller=? WHERE id=?', [saleWorkshopState, order.venta_id]);
     const title = state === 'En Espera' ? 'Trabajo terminado en Taller' : state === 'Entregado' ? 'Orden entregada en Sucursal' : 'Orden aceptada en Taller';
     for (const saleOrder of saleOrders) {

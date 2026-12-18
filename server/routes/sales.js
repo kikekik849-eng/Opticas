@@ -118,7 +118,8 @@ router.get('/', async (req, res, next) => {
     if (to) { conditions.push('DATE(v.fecha) <= ?'); params.push(to); }
     const [sales] = await pool.execute(
       `SELECT v.*, DATE_FORMAT(v.fecha,'%Y-%m-%d') AS fecha_venta,
-              TIME_FORMAT(v.fecha,'%H:%i') AS hora_venta, s.nombre AS sucursal_nombre, s.prefijo_nota,
+              TIME_FORMAT(v.fecha,'%H:%i') AS hora_venta, DATE_FORMAT(v.fecha_entrega,'%Y-%m-%d') AS fecha_entrega_iso,
+              s.nombre AS sucursal_nombre, s.prefijo_nota,
               COALESCE(SUM(CASE WHEN vp.tipo='PAGO' THEN vp.monto ELSE -vp.monto END),0) AS pagado,
               COALESCE(SUM(CASE WHEN vp.tipo='PAGO' THEN vp.monto ELSE 0 END),0) AS pagado_bruto
        FROM ventas v JOIN sucursales s ON s.id=v.sucursal_id
@@ -209,7 +210,7 @@ router.get('/', async (req, res, next) => {
       const paymentMethod = paymentMethods.length > 1 ? 'Mixto' : (paymentMethods[0] || '');
       return { id: String(row.id), nota: row.folio, folio: row.folio, sucursalId: row.sucursal_id,
         sucursalNombre: row.sucursal_nombre, tallerSucursalId: row.taller_sucursal_id,
-        fecha: row.fecha_venta, hora: row.hora_venta, fechaEntrega: row.fecha_entrega, paciente: row.paciente_nombre || 'Público General',
+        fecha: row.fecha_venta, hora: row.hora_venta, fechaEntrega: row.fecha_entrega_iso, paciente: row.paciente_nombre || 'Público General',
         edad: row.paciente_edad || '', telefono: row.paciente_telefono || '', direccion: row.paciente_direccion || '',
         vendedor: row.vendedor || '', subtotalArticulos: Number(row.subtotal),
         descuentoGlobalPorcentaje: globalDiscountPercent,
@@ -385,12 +386,16 @@ router.post('/', async (req, res, next) => {
     const initialWorkshopState = directDelivery ? 'Entregado' : !needsWorkshop ? 'Pendiente de entrega' : (branch.es_matriz ? 'Aceptada en Matriz' : 'En espera de envío a Matriz');
     const initialRouteState = needsWorkshop ? (branch.es_matriz ? 'En Matriz' : 'En espera de envío a Matriz') : 'No aplica';
     const status = balance === 0 ? 'PAGADA' : paidNow > 0 ? 'PARCIAL' : 'ABIERTA';
+    const localTime = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'America/Mexico_City', dateStyle: 'short', timeStyle: 'medium'
+    }).format(new Date());
+    const [saleDate, saleTime] = localTime.split(' ');
     const [saleResult] = await connection.execute(
       `INSERT INTO ventas (folio,sucursal_id,caja_id,cliente_id,taller_sucursal_id,fecha,fecha_entrega,
        paciente_nombre,paciente_edad,paciente_telefono,paciente_direccion,vendedor,subtotal,
        descuento_porcentaje,descuento_monto,total,estado,estado_taller,estado_ruta,requiere_flujo_taller)
-       VALUES (?,?,?,?,?,NOW(),?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [folio,data.sucursalId,cajaId,clienteId,workshopBranch,data.fechaEntrega,data.paciente.nombre,data.paciente.edad,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [folio,data.sucursalId,cajaId,clienteId,workshopBranch,localTime,data.fechaEntrega,data.paciente.nombre,data.paciente.edad,
        data.paciente.telefono,data.paciente.direccion,req.authUser.usuario,data.subtotal,data.descuentoGlobal,
        data.descuentoMonto,data.total,status,initialWorkshopState,initialRouteState,needsWorkshop ? 1 : 0]
     );
@@ -476,8 +481,8 @@ router.post('/', async (req, res, next) => {
     }
     const cashMovementId=await createCashMovement(connection,data.sucursalId,saleId,folio,paidNow,data.method,req.authUser.id);
     await connection.execute(
-      `INSERT INTO venta_pagos (venta_id,movimiento_caja_id,monto,metodo_pago,nota,tipo)
-       VALUES (?,?,?,?,?,'PAGO')`, [saleId,cashMovementId,paidNow,data.method,'Pago inicial / anticipo']
+      `INSERT INTO venta_pagos (venta_id,movimiento_caja_id,monto,metodo_pago,nota,tipo,fecha)
+       VALUES (?,?,?,?,?,'PAGO',?)`, [saleId,cashMovementId,paidNow,data.method,'Pago inicial / anticipo',localTime]
     );
     await connection.execute(
       'INSERT INTO auditoria_eventos (sucursal_id,usuario_id,accion,detalle) VALUES (?,?,?,?)',
@@ -486,13 +491,13 @@ router.post('/', async (req, res, next) => {
     await connection.commit();
     const sale={id:String(saleId),nota:folio,folio,sucursalId:data.sucursalId,sucursalNombre:branch.nombre,
       tallerSucursalId:workshopBranch,tallerSucursalNombre:workshopBranch?'Matriz':null,
-      fecha:new Date().toISOString().slice(0,10),hora:new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}),
+      fecha:saleDate,hora:saleTime.slice(0,5),
       fechaEntrega:data.fechaEntrega,paciente:data.paciente.nombre,edad:data.paciente.edad,telefono:data.paciente.telefono,
       direccion:data.paciente.direccion,vendedor:req.authUser.usuario,metodoPago:data.method,tipoCobro:balance?'Anticipo':'Total',
       montoCobradoAhora:paidNow,saldoPendiente:balance,subtotalArticulos:data.subtotal,descuentoGlobalPorcentaje:data.descuentoGlobal,
       montoDescuentoGlobal:data.globalDiscountAmount,total:data.total,estadoTaller:initialWorkshopState,estadoRuta:initialRouteState,
       requiereFlujoTaller:needsWorkshop,tallerTerminado:directDelivery,flujoTallerCompletado:directDelivery,
-      historialAbonos:[{fecha:new Date().toISOString().slice(0,10),monto:paidNow,metodo:data.method,notaAbono:'Primer Pago / Anticipo'}],
+      historialAbonos:[{fecha:saleDate,hora:saleTime.slice(0,5),monto:paidNow,metodo:data.method,notaAbono:'Primer Pago / Anticipo'}],
       items:data.items.map(item=>({...item,id:String(item.articuloId),categoriaId:String(articlesById.get(String(item.articuloId))?.categoria_id||''),precio:item.precio,
         descuentoPorcentaje:item.descuento,descuentoMonto:Number((item.precio*item.cantidad*item.descuento/100).toFixed(2))}))};
     res.status(201).json({ok:true,venta:sale});

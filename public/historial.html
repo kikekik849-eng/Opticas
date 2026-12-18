@@ -872,6 +872,7 @@
             let contador = 0;
 
             const filtered = ventasGlobales.filter((v, index) => {
+                if (v.flujoTallerCompletado || /^entregad[oa]$/i.test(String(v.estadoTaller || '').trim())) return false;
                 v.originalIndex = index;
                 const vSucursal = v.sucursalId || TALLER_MATRIZ.id;
                 const rutaVinculada = obtenerRutaVenta(v);

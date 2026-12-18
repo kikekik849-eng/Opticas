@@ -39,65 +39,6 @@
         }
         
         @media print {
-            @page {
-                size: 80mm auto;
-                margin: 0mm;
-            }
-            html:has(body:not(.is-printing-carta)),
-            body:not(.is-printing-carta) {
-                width: 80mm !important;
-                height: auto !important;
-                min-height: 0 !important;
-                max-height: none !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                overflow: visible !important;
-                background: #fff !important;
-            }
-            body:not(.is-printing-carta) #loginScreen,
-            body:not(.is-printing-carta) #appContainer,
-            body:not(.is-printing-carta) #modalConfirmarEntrega,
-            body:not(.is-printing-carta) #modalCierreCaja,
-            body:not(.is-printing-carta) #modalDetalleRetiro,
-            body:not(.is-printing-carta) #modalControlGastos,
-            body:not(.is-printing-carta) #modalDioptrias,
-            body:not(.is-printing-carta) #modalPago,
-            body:not(.is-printing-carta) #modalNuevoAbono,
-            body:not(.is-printing-carta) #modalCancelarNota,
-            body:not(.is-printing-carta) #modalDetalleVenta,
-            body:not(.is-printing-carta) #modalVistaPreviaOrdenLab,
-            body:not(.is-printing-carta) #toast,
-            body:not(.is-printing-carta) .no-print {
-                display: none !important;
-            }
-            #printArea:not(.print-format-carta) { 
-                display: block !important; 
-                position: relative !important;
-                top: 0 !important;
-                left: 0 !important;
-                width: 76mm !important; 
-                max-width: 76mm !important;
-                height: auto !important;
-                min-height: 0 !important;
-                max-height: none !important;
-                margin: 0 auto !important;
-                padding: 2mm !important; 
-                background: #fff !important; 
-                overflow: visible !important;
-            }
-            .ticket-page-break {
-                page-break-before: always !important;
-                break-before: page !important;
-                display: block !important;
-                width: 100% !important;
-                height: 1px !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                border: none !important;
-            }
-        }
-
-        @media print {
             @page carta-page {
                 size: letter portrait;
                 margin: 15mm 20mm 15mm 20mm;
@@ -147,8 +88,10 @@
  #sidebar:not([class~="md:w-64"])>div:first-child,#sidebar:not([class~="md:w-64"]) a[data-module] span{display:none}
 }
 </style>
+    <link rel="stylesheet" href="ticket-termico.css">
+    <script src="ticket-termico.js" defer></script>
 </head>
-<body class="bg-betesda-softgreen text-betesda-charcoal min-h-screen flex flex-col overflow-x-hidden lg:overflow-hidden">
+<body class="ticket-termico bg-betesda-softgreen text-betesda-charcoal min-h-screen flex flex-col overflow-x-hidden lg:overflow-hidden">
 
     <!-- LOGIN SCREEN -->
     <div id="loginScreen" class="fixed inset-0 z-50 bg-betesda-green flex items-center justify-center p-4">
@@ -2856,7 +2799,7 @@
                     </div>
                 </div>
             `;
-            setTimeout(() => { window.print(); }, 200);
+            imprimirTicketTermico();
         }
 
         async function registrarRetiroGeneralAcumulado() {
@@ -3549,7 +3492,7 @@
                 </div>
             `;
 
-            setTimeout(() => { window.print(); }, 200);
+            imprimirTicketTermico();
         }
 
         async function ejecutarImpresionCierreCaja() {
@@ -4163,16 +4106,6 @@
             `;
         }
 
-        function formatearValorRxLab(val) {
-            const txt = String(val ?? '').trim();
-            if (!txt || txt === '-' || txt.toLowerCase() === 'n/a') return '0.00';
-            const num = parseFloat(txt.replace(',', '.'));
-            if (!Number.isNaN(num) && /^[+-]?\d+(?:[.,]\d+)?$/.test(txt)) {
-                return num.toFixed(2);
-            }
-            return txt;
-        }
-
         function obtenerArmazonCompradoLab(ventaObj, rxObj) {
             const items = Array.isArray(ventaObj?.items) ? ventaObj.items : [];
             const armazonItem = items.find(it =>
@@ -4193,8 +4126,8 @@
             const armazonCompradoTexto = obtenerArmazonCompradoLab(v, null);
             let detalleRx = '';
             v.items.forEach(item => {
-                if (esArticuloConGraduacion(item) && item.rx) {
-                    const rx = item.rx || { tipoArmazon: 'No especificado', od: {}, oi: {} };
+                if (esArticuloConGraduacion(item)) {
+                    const rx = item.rx || { tipoArmazon: item.tipoArmazonVenta || 'No especificado' };
                     const od = rx.od || {};
                     const oi = rx.oi || {};
                     detalleRx += `
@@ -4238,7 +4171,7 @@
                     `;
                 }
             });
-            const posibleFechaEntregaTexto = v.fechaEntrega && v.fechaEntrega !== 'No aplica' ? v.fechaEntrega : 'POR CONFIRMAR';
+            const posibleFechaEntregaTexto = v.fechaEntrega && v.fechaEntrega !== 'No aplica' ? formatearFechaEntregaTicket(v.fechaEntrega) : 'POR CONFIRMAR';
             return `
                 <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 11px; color: #000; width: 100%; box-sizing: border-box; line-height: 1.3; background: #fff; padding: 2mm;">
                     <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 6px;">
@@ -4267,10 +4200,10 @@
             printArea.style.cssText = '';
             let htmlContenido = construirBloqueTicketNormal(v);
             if (tieneMica && !v.cancelada) {
-                htmlContenido += `<div class="ticket-page-break"></div>` + construirBloqueOrdenLaboratorio(v);
+                htmlContenido += `<div style="margin: 3mm 0; border-top: 1px dashed #000;"></div>` + construirBloqueOrdenLaboratorio(v);
             }
             printArea.innerHTML = htmlContenido;
-            setTimeout(() => { window.print(); }, 250);
+            imprimirTicketTermico();
         }
 
         function abrirVistaPreviaOrdenLaboratorio(notaId) {
@@ -4282,18 +4215,18 @@
                 return;
             }
             ventaSeleccionadaLabTemporal = v;
-            const posibleFechaEntregaTexto = v.fechaEntrega && v.fechaEntrega !== 'No aplica' ? v.fechaEntrega : 'POR CONFIRMAR';
+            const posibleFechaEntregaTexto = v.fechaEntrega && v.fechaEntrega !== 'No aplica' ? formatearFechaEntregaTicket(v.fechaEntrega) : 'POR CONFIRMAR';
             const armazonCompradoPreview = obtenerArmazonCompradoLab(v, null);
             let rxCards = '';
             v.items.forEach(item => {
-                if (esArticuloConGraduacion(item) && item.rx) {
-                    const rx = item.rx || { tipoArmazon: 'No especificado', od: {}, oi: {} };
+                if (esArticuloConGraduacion(item)) {
+                    const rx = item.rx || { tipoArmazon: item.tipoArmazonVenta || 'No especificado' };
                     const od = rx.od || {};
                     const oi = rx.oi || {};
                     rxCards += `
                         <div class="bg-white border border-slate-300 rounded-xl p-3 space-y-2">
                             <div class="font-bold text-betesda-darkgreen">${item.cantidad}x ${item.nombre}</div>
-                            <div class="text-[11px]"><strong>Tipo Armazón:</strong> <span class="uppercase font-bold text-betesda-green">${rx.tipoArmazon}</span></div>
+                            <div class="text-[11px]"><strong>Tipo Armazón:</strong> <span class="uppercase font-bold text-betesda-green">${escapeTicketHTML(rx.tipoArmazon || "No especificado")}</span></div>
                             <div class="text-[11px]"><strong>Armazón Comprado:</strong> <span class="uppercase font-bold text-betesda-darkgreen">${armazonCompradoPreview}</span></div>
                             <table class="w-full text-[10px] text-center border-collapse">
                                 <thead>
@@ -4310,21 +4243,21 @@
                                 <tbody>
                                     <tr>
                                         <td class="p-1 border font-bold bg-slate-100">OD</td>
-                                        <td class="p-1 border">${formatearValorRxLab(od.esf)}</td>
-                                        <td class="p-1 border">${formatearValorRxLab(od.cil)}</td>
-                                        <td class="p-1 border">${formatearValorRxLab(od.eje)}</td>
-                                        <td class="p-1 border">${formatearValorRxLab(od.add)}</td>
-                                        <td class="p-1 border">${formatearValorRxLab(od.ao)}</td>
-                                        <td class="p-1 border">${formatearValorRxLab(od.di)}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(od.esf))}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(od.cil))}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(od.eje))}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(od.add))}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(od.ao))}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(od.di))}</td>
                                     </tr>
                                     <tr>
                                         <td class="p-1 border font-bold bg-slate-100">OI</td>
-                                        <td class="p-1 border">${formatearValorRxLab(oi.esf)}</td>
-                                        <td class="p-1 border">${formatearValorRxLab(oi.cil)}</td>
-                                        <td class="p-1 border">${formatearValorRxLab(oi.eje)}</td>
-                                        <td class="p-1 border">${formatearValorRxLab(oi.add)}</td>
-                                        <td class="p-1 border">${formatearValorRxLab(oi.ao)}</td>
-                                        <td class="p-1 border">${formatearValorRxLab(oi.di)}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(oi.esf))}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(oi.cil))}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(oi.eje))}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(oi.add))}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(oi.ao))}</td>
+                                        <td class="p-1 border">${escapeTicketHTML(formatearValorRxLab(oi.di))}</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -4358,7 +4291,7 @@
             printArea.className = '';
             printArea.style.cssText = '';
             printArea.innerHTML = construirBloqueOrdenLaboratorio(v);
-            setTimeout(() => { window.print(); }, 250);
+            imprimirTicketTermico();
         }
 
         function generarImpresionTicketAbono(v, montoAbono, metodo, fechaStr, horaStr) {
@@ -4384,7 +4317,7 @@
                     ${construirPieTicketVentaHTML()}
                 </div>
             `;
-            setTimeout(() => { window.print(); }, 250);
+            imprimirTicketTermico();
         }
 
         function generarImpresionTicketEntrega(v, fechaEnt) {
@@ -4412,7 +4345,7 @@
                     ${construirPieTicketVentaHTML()}
                 </div>
             `;
-            setTimeout(() => { window.print(); }, 250);
+            imprimirTicketTermico();
         }
 
         function reimprimirTicket(notaId) {
