@@ -1138,16 +1138,6 @@
             });
         }
 
-        function formatearHoraVenta(valor) {
-            const hora = String(valor ?? '').trim();
-            const partes = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(hora);
-            if (!partes) return hora;
-
-            const horas = Number(partes[1]);
-            const periodo = horas < 12 ? 'a.m.' : 'p.m.';
-            return `${horas % 12 || 12}:${partes[2]} ${periodo}`;
-        }
-
         function formatearFechaEntregaTicket(valor) {
             const raw = String(valor || '').trim();
             if (!raw) return 'POR CONFIRMAR';
@@ -3127,7 +3117,7 @@
 
                 tbody.innerHTML += `
                     <tr class="border-b hover:bg-betesda-softgreen ${rowStyle}">
-                        <td class="p-2 font-mono"><span class="font-bold text-betesda-darkgreen">${v.nota}</span><span class="block text-[10px] text-slate-400">${v.fecha} - ${escapeTicketHTML(formatearHoraVenta(v.hora))}</span></td>
+                        <td class="p-2 font-mono"><span class="font-bold text-betesda-darkgreen">${v.nota}</span><span class="block text-[10px] text-slate-400">${v.fecha} - ${v.hora}</span></td>
                         <td class="p-2 font-medium"><div>${v.paciente}</div>${badgeEstado}</td>
                         <td class="p-2 text-center"><span class="text-[10px] bg-slate-100 text-slate-700 font-bold px-1.5 py-0.5 rounded border border-slate-200">${escapeTicketHTML(v.metodoPago || 'Sin registro')}</span>${badgeTaller}</td>
                         <td class="p-2 text-right font-mono font-bold text-betesda-green">$${v.cancelada ? '0.00' : cobrado.toFixed(2)}</td>
@@ -3891,7 +3881,7 @@
                 ${cancelBanner}
                 <div class="bg-betesda-softgreen p-3.5 rounded-2xl border border-betesda-lightgreen grid grid-cols-2 gap-2">
                     <div><strong>Folio:</strong> <span class="font-mono font-extrabold text-betesda-green">${v.nota}</span></div>
-                    <div><strong>Fecha / Hora:</strong> ${v.fecha} - ${escapeTicketHTML(formatearHoraVenta(v.hora))}</div>
+                    <div><strong>Fecha / Hora:</strong> ${v.fecha} - ${v.hora}</div>
                     <div><strong>Sucursal:</strong> ${v.sucursalNombre || sucursalActiva.nombre}</div>
                     <div><strong>Vendedor:</strong> ${v.vendedor}</div>
                     <div><strong>Posible Entrega:</strong> <span class="font-bold text-betesda-darkgreen">${escapeTicketHTML(v.fechaEntrega && v.fechaEntrega !== 'No aplica' ? formatearFechaEntregaTicket(v.fechaEntrega) : 'No aplica')}</span></div>
@@ -4150,7 +4140,7 @@
                     ${cancelBanner}
                     <div style="font-size: 11.5px; margin-bottom: 6px; border-bottom: 1px solid #000; padding-bottom: 6px; line-height: 1.5;">
                         <div><strong>FOLIO:</strong> ${escapeTicketHTML(v.nota)}</div>
-                        <div><strong>FECHA:</strong> ${escapeTicketHTML(v.fecha)} ${escapeTicketHTML(formatearHoraVenta(v.hora))}</div>
+                        <div><strong>FECHA:</strong> ${escapeTicketHTML(v.fecha)} ${escapeTicketHTML(v.hora)}</div>
                         <div><strong>ATENDIÓ:</strong> ${escapeTicketHTML(v.vendedor || 'Admin')}</div>
                         <div><strong>PACIENTE:</strong> ${escapeTicketHTML(v.paciente)}</div>
                         ${v.telefono && v.telefono !== 'N/A' ? `<div><strong>TEL:</strong> ${escapeTicketHTML(v.telefono)}</div>` : ''}

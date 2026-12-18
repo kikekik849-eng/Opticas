@@ -5,6 +5,109 @@ const { requireAuth, requireModule } = require('../middleware/auth');
 const router = express.Router();
 router.use(requireAuth, requireModule('reportes_administrativos.html'));
 
+async function reportBranches(user) {
+  const [branches] = user.acceso_global_sucursales
+    ? await pool.execute("SELECT id,nombre FROM sucursales WHERE estatus='Activa' ORDER BY es_matriz DESC,nombre")
+    : await pool.execute(`SELECT s.id,s.nombre FROM sucursales s
+        JOIN usuarios_sucursales us ON us.sucursal_id=s.id
+        WHERE us.usuario_id=? AND s.estatus='Activa' ORDER BY s.es_matriz DESC,s.nombre`, [user.id]);
+  return branches;
+}
+
+async function hasExpenseState() {
+  const [[column]] = await pool.execute(`SELECT COUNT(*) AS total FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gastos' AND COLUMN_NAME='estado'`);
+  return Number(column.total) > 0;
+}
+
+function validReportDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.slice(0, 4) < '1000') return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+router.get('/global', async (req, res, next) => {
+  const { desde, hasta } = req.query;
+  if (typeof desde !== 'string' || typeof hasta !== 'string' ||
+      !validReportDate(desde) || !validReportDate(hasta) || desde > hasta) {
+    return res.status(400).json({ error: 'Selecciona un rango de fechas válido.' });
+  }
+
+  try {
+    const branches = await reportBranches(req.authUser);
+    if (!branches.length) return res.json({ sucursales: [] });
+
+    const branchIds = branches.map(branch => String(branch.id));
+    const marks = branchIds.map(() => '?').join(',');
+    const period = column => `${column} >= ? AND ${column} < DATE_ADD(?, INTERVAL 1 DAY)`;
+    const scope = [...branchIds, desde, hasta];
+    const hasState = await hasExpenseState();
+    const [rows] = await pool.execute(`
+      SELECT p.sucursal_id,'cobro' tipo,p.neto monto,p.efectivo,
+        COALESCE(SUM(vd.total_linea),0) base_total,
+        COALESCE(SUM(CASE WHEN vd.tipo_articulo='SERVICIO' AND LOWER(vd.descripcion_snapshot) LIKE '%consulta%' THEN vd.total_linea ELSE 0 END),0) base_consultas,
+        COALESCE(SUM(CASE WHEN vd.tipo_articulo='MEDICAMENTO' THEN vd.total_linea ELSE 0 END),0) base_medicamentos
+      FROM (
+        SELECT c.sucursal_id,cm.referencia_id venta_id,
+          SUM(CASE WHEN cm.tipo='ENTRADA' THEN cm.monto ELSE -cm.monto END) neto,
+          SUM(CASE WHEN LOWER(COALESCE(cm.metodo_pago,'')) LIKE '%efectivo%'
+            THEN CASE WHEN cm.tipo='ENTRADA' THEN cm.monto ELSE -cm.monto END ELSE 0 END) efectivo
+        FROM cajas c JOIN caja_movimientos cm ON cm.caja_id=c.id
+        WHERE c.sucursal_id IN (${marks}) AND ${period('cm.fecha')}
+          AND ((cm.tipo='ENTRADA' AND cm.referencia_tipo='VENTA') OR
+               (cm.tipo='SALIDA' AND cm.referencia_tipo='DEVOLUCION'))
+        GROUP BY c.sucursal_id,cm.referencia_id
+      ) p
+      LEFT JOIN venta_detalles vd ON vd.venta_id=p.venta_id
+      GROUP BY p.sucursal_id,p.venta_id,p.neto,p.efectivo
+      UNION ALL
+      SELECT g.sucursal_id,'gasto',SUM(g.monto),0,0,0,0
+      FROM gastos g
+      WHERE g.sucursal_id IN (${marks}) AND ${period('g.fecha')}
+      GROUP BY g.sucursal_id
+      ${hasState ? `UNION ALL
+      SELECT g.sucursal_id,'gasto',-SUM(cm.monto),0,0,0,0
+      FROM gastos g JOIN caja_movimientos cm ON cm.referencia_id=g.id
+        AND cm.referencia_tipo='ANULACION_GASTO' AND cm.tipo='ENTRADA'
+      WHERE g.sucursal_id IN (${marks}) AND ${period('cm.fecha')} AND g.estado='ANULADO'
+      GROUP BY g.sucursal_id` : ''}
+      UNION ALL
+      SELECT r.sucursal_id,'retiro',SUM(r.monto),0,0,0,0
+      FROM retiros_caja r
+      WHERE r.sucursal_id IN (${marks}) AND ${period('r.fecha')}
+      GROUP BY r.sucursal_id`, [...scope, ...scope, ...(hasState ? scope : []), ...scope]);
+
+    const sucursales = new Map(branches.map(branch => [String(branch.id), {
+      id: String(branch.id), nombre: branch.nombre, ingresosOptica: 0, ingresosConsultas: 0,
+      ingresosMedicamentos: 0, ingresosSinClasificar: 0, gastos: 0, efectivo: 0, retiros: 0
+    }]));
+    for (const row of rows) {
+      const branch = sucursales.get(String(row.sucursal_id));
+      const amount = Math.round(Number(row.monto) * 100);
+      if (row.tipo === 'cobro') {
+        branch.efectivo += Math.round(Number(row.efectivo) * 100);
+        const total = Number(row.base_total);
+        if (!total) {
+          branch.ingresosSinClasificar += amount;
+          continue;
+        }
+        // Distribute payments for mixed sales proportionally and preserve the exact total.
+        const consultas = Math.round(Math.abs(amount) * Number(row.base_consultas) / total);
+        const medicamentos = Math.round(Math.abs(amount) * (Number(row.base_consultas) +
+          Number(row.base_medicamentos)) / total) - consultas;
+        branch.ingresosConsultas += Math.sign(amount) * consultas;
+        branch.ingresosMedicamentos += Math.sign(amount) * medicamentos;
+        branch.ingresosOptica += amount - Math.sign(amount) * (consultas + medicamentos);
+      } else if (row.tipo === 'gasto') {
+        branch.gastos += amount;
+      } else {
+        branch.retiros += amount;
+      }
+    }
+    res.json({ sucursales: [...sucursales.values()] });
+  } catch (error) { next(error); }
+});
+
 router.get('/sales', async (req, res, next) => {
   const from = typeof req.query.desde === 'string' ? req.query.desde : '';
   const to = typeof req.query.hasta === 'string' ? req.query.hasta : '';
@@ -14,14 +117,7 @@ router.get('/sales', async (req, res, next) => {
     return res.status(400).json({ error: 'El rango de fechas no es válido.' });
   }
   try {
-    let branches;
-    if (req.authUser.acceso_global_sucursales) {
-      [branches] = await pool.execute("SELECT id,nombre FROM sucursales WHERE estatus='Activa' ORDER BY es_matriz DESC,nombre");
-    } else {
-      [branches] = await pool.execute(`SELECT s.id,s.nombre FROM sucursales s
-        JOIN usuarios_sucursales us ON us.sucursal_id=s.id
-        WHERE us.usuario_id=? AND s.estatus='Activa' ORDER BY s.es_matriz DESC,s.nombre`, [req.authUser.id]);
-    }
+    const branches = await reportBranches(req.authUser);
     const visibleIds = branches.map(branch => String(branch.id));
     if (branchId && !visibleIds.includes(branchId)) return res.status(403).json({ error: 'No tienes acceso a esa sucursal.' });
     const allowedIds = branchId ? [branchId] : visibleIds;
@@ -72,14 +168,7 @@ router.get('/cash-control', async (req, res, next) => {
   if ((from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) || (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) || (from && to && from > to))
     return res.status(400).json({ error: 'El rango de fechas no es válido.' });
   try {
-    let branches;
-    if (req.authUser.acceso_global_sucursales) {
-      [branches] = await pool.execute("SELECT id,nombre FROM sucursales WHERE estatus='Activa' ORDER BY es_matriz DESC,nombre");
-    } else {
-      [branches] = await pool.execute(`SELECT s.id,s.nombre FROM sucursales s
-        JOIN usuarios_sucursales us ON us.sucursal_id=s.id
-        WHERE us.usuario_id=? AND s.estatus='Activa' ORDER BY s.es_matriz DESC,s.nombre`, [req.authUser.id]);
-    }
+    const branches = await reportBranches(req.authUser);
     const visibleIds = branches.map(branch => String(branch.id));
     if (branchId && !visibleIds.includes(branchId)) return res.status(403).json({ error: 'No tienes acceso a esa sucursal.' });
     const allowedIds = branchId ? [branchId] : visibleIds;
@@ -102,11 +191,9 @@ router.get('/cash-control', async (req, res, next) => {
       WHERE c.sucursal_id IN (${allowedIds.map(() => '?').join(',')}) ${dateConditions.length ? `AND ${dateConditions.join(' AND ')}` : ''}
       ORDER BY fecha DESC`, [...allowedIds, ...dateParams]);
 
-    const hasExpenseStateRows = await pool.execute(`SELECT COUNT(*) AS total FROM information_schema.COLUMNS
-      WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gastos' AND COLUMN_NAME='estado'`);
-    const hasExpenseState = Number(hasExpenseStateRows[0][0].total) > 0;
+    const hasState = await hasExpenseState();
     const dayCondition = (column) => [from ? `${column}>=?` : '', to ? `${column}<DATE_ADD(?,INTERVAL 1 DAY)` : ''].filter(Boolean);
-    const expenseConditions = [`g.sucursal_id IN (${allowedIds.map(() => '?').join(',')})`, ...(hasExpenseState ? ["g.estado='ACTIVO'"] : []), ...dayCondition('g.fecha')];
+    const expenseConditions = [`g.sucursal_id IN (${allowedIds.map(() => '?').join(',')})`, ...(hasState ? ["g.estado='ACTIVO'"] : []), ...dayCondition('g.fecha')];
     const expenseParams = [...allowedIds, ...(from ? [`${from} 00:00:00`] : []), ...(to ? [to] : [])];
     const withdrawalConditions = [`r.sucursal_id IN (${allowedIds.map(() => '?').join(',')})`, ...dayCondition('r.fecha')];
     const withdrawalParams = [...allowedIds, ...(from ? [`${from} 00:00:00`] : []), ...(to ? [to] : [])];
@@ -166,14 +253,7 @@ router.get('/invoices', async (req, res, next) => {
     return res.status(400).json({ error: 'El rango de fechas no es válido.' });
   if (!from && !to && !search) return res.status(400).json({ error: 'Escribe un folio/proveedor o selecciona al menos una fecha para buscar.' });
   try {
-    let branches;
-    if (req.authUser.acceso_global_sucursales) {
-      [branches] = await pool.execute("SELECT id,nombre FROM sucursales WHERE estatus='Activa' ORDER BY es_matriz DESC,nombre");
-    } else {
-      [branches] = await pool.execute(`SELECT s.id,s.nombre FROM sucursales s
-        JOIN usuarios_sucursales us ON us.sucursal_id=s.id
-        WHERE us.usuario_id=? AND s.estatus='Activa' ORDER BY s.es_matriz DESC,s.nombre`, [req.authUser.id]);
-    }
+    const branches = await reportBranches(req.authUser);
     const visibleIds = branches.map(branch => String(branch.id));
     if (branchId && !visibleIds.includes(branchId)) return res.status(403).json({ error: 'No tienes acceso a esa sucursal.' });
     const allowedIds = branchId ? [branchId] : visibleIds;
@@ -224,14 +304,7 @@ router.get('/workshop', async (req, res, next) => {
   if ((from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) || (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) || (from && to && from > to))
     return res.status(400).json({ error: 'El rango de fechas no es válido.' });
   try {
-    let branches;
-    if (req.authUser.acceso_global_sucursales) {
-      [branches] = await pool.execute("SELECT id,nombre FROM sucursales WHERE estatus='Activa' ORDER BY es_matriz DESC,nombre");
-    } else {
-      [branches] = await pool.execute(`SELECT s.id,s.nombre FROM sucursales s
-        JOIN usuarios_sucursales us ON us.sucursal_id=s.id
-        WHERE us.usuario_id=? AND s.estatus='Activa' ORDER BY s.es_matriz DESC,s.nombre`, [req.authUser.id]);
-    }
+    const branches = await reportBranches(req.authUser);
     const visibleIds = branches.map(branch => String(branch.id));
     if (!visibleIds.length) return res.json({ ok: true, total: { enviados: 0, productosEnviados: 0, terminados: 0, productosTerminados: 0 }, talleres: [], detalles: [] });
     const branchScopeForRoute = req.authUser.acceso_global_sucursales ? '' :

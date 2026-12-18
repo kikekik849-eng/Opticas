@@ -15,6 +15,9 @@
     .module-link{display:flex;align-items:center;gap:.75rem;width:100%;padding:.65rem .75rem;border-radius:1rem;font-size:.75rem;font-weight:700;color:#475569;white-space:nowrap;transition:background .2s,color .2s}
     .module-link:hover{background:#f2f8f3;color:#004d28}.module-link i{width:1.25rem;text-align:center;color:#006837}
     .module-link span{display:inline-block}.module-link.active{background:#d7ecd9;color:#004d28;border:2px solid #006837}
+    #globalTable th[scope="row"],#globalTable th[scope="col"]:first-child{position:sticky;left:0;background:inherit;z-index:1;box-shadow:1px 0 #d7ecd9}
+    #globalTable td,#globalTable th{padding:.65rem .75rem;white-space:nowrap}
+    #globalTable thead th:first-child{z-index:2}
     @media(min-width:768px){#sidebar:not(:hover) .module-link{justify-content:center;padding-left:.5rem;padding-right:.5rem}#sidebar:not(:hover) .module-link span,#sidebar:not(:hover)>div{display:none}}
   </style>
 <style>
@@ -67,11 +70,38 @@
   <a href="reportes_administrativos.html" data-module="reportes_administrativos.html" class="module-link active"><i class="fa-solid fa-chart-column"></i><span>16. Reportes Administrativos</span></a>
 </aside>
 <main class="flex-grow min-w-0 p-4 sm:p-6 space-y-5">
-  <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+  <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3">
     <button onclick="mostrarReporteVentas()" aria-expanded="false" aria-controls="salesReport" class="text-left bg-white rounded-2xl border-2 border-betesda-lightgreen hover:border-betesda-green shadow-sm p-5 transition"><span class="w-11 h-11 rounded-xl bg-betesda-softgreen text-betesda-green grid place-items-center text-xl"><i class="fa-solid fa-chart-column"></i></span><strong class="block mt-3 text-betesda-darkgreen">Reporte de ventas</strong><span class="text-xs text-slate-500">Categorías, fechas y productos con más o menos venta</span></button>
     <button onclick="mostrarReporteTaller()" aria-expanded="false" aria-controls="workshopReport" class="text-left bg-white rounded-2xl border-2 border-betesda-lightgreen hover:border-betesda-green shadow-sm p-5 transition"><span class="w-11 h-11 rounded-xl bg-betesda-softgreen text-betesda-green grid place-items-center text-xl"><i class="fa-solid fa-glasses"></i></span><strong class="block mt-3 text-betesda-darkgreen">Reporte de tallados</strong><span class="text-xs text-slate-500">Trabajos enviados y terminados, global y por taller</span></button>
     <button onclick="mostrarReporteCaja()" aria-expanded="false" aria-controls="cashReport" class="text-left bg-white rounded-2xl border-2 border-betesda-lightgreen hover:border-betesda-green shadow-sm p-5 transition"><span class="w-11 h-11 rounded-xl bg-betesda-softgreen text-betesda-green grid place-items-center text-xl"><i class="fa-solid fa-cash-register"></i></span><strong class="block mt-3 text-betesda-darkgreen">Control de caja</strong><span class="text-xs text-slate-500">Cortes diarios, gastos y retiros por sucursal</span></button>
     <button onclick="mostrarReporteFacturas()" aria-expanded="false" aria-controls="invoicesReport" class="text-left bg-white rounded-2xl border-2 border-betesda-lightgreen hover:border-betesda-green shadow-sm p-5 transition"><span class="w-11 h-11 rounded-xl bg-betesda-softgreen text-betesda-green grid place-items-center text-xl"><i class="fa-solid fa-file-invoice-dollar"></i></span><strong class="block mt-3 text-betesda-darkgreen">Facturas registradas</strong><span class="text-xs text-slate-500">Consulta por fechas e impresión general o individual</span></button>
+    <button onclick="mostrarReporteGlobal()" aria-expanded="false" aria-controls="globalReport" class="text-left bg-white rounded-2xl border-2 border-betesda-lightgreen hover:border-betesda-green shadow-sm p-5 transition"><span class="w-11 h-11 rounded-xl bg-betesda-softgreen text-betesda-green grid place-items-center text-xl"><i class="fa-solid fa-table-columns"></i></span><strong class="block mt-3 text-betesda-darkgreen">Reporte general global</strong><span class="text-xs text-slate-500">Ingresos, egresos y flujo de caja por sucursal</span></button>
+  </section>
+  <section id="globalReport" class="hidden bg-white rounded-3xl border border-betesda-lightgreen shadow-sm p-4 sm:p-6 space-y-4" aria-labelledby="globalTitle">
+    <div class="border-b border-betesda-lightgreen pb-3">
+      <h2 id="globalTitle" class="font-extrabold uppercase text-betesda-darkgreen"><i class="fa-solid fa-table-columns text-betesda-green mr-1"></i> Reporte general global</h2>
+      <p class="text-xs text-slate-600">Cobros, abonos, devoluciones, gastos y retiros registrados en el periodo.</p>
+    </div>
+    <form id="globalFilters" class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 rounded-2xl border p-3" onsubmit="event.preventDefault(); cargarReporteGlobal()">
+      <label class="text-[10px] font-bold uppercase text-slate-600">Desde<input id="globalDesde" type="date" required class="block w-full mt-1 p-2 rounded-xl border"></label>
+      <label class="text-[10px] font-bold uppercase text-slate-600">Hasta<input id="globalHasta" type="date" required class="block w-full mt-1 p-2 rounded-xl border"></label>
+      <div class="flex items-end sm:justify-end"><button id="globalApply" type="submit" class="bg-betesda-green hover:bg-betesda-darkgreen disabled:opacity-50 text-white font-bold rounded-xl px-5 py-2.5 text-xs"><i class="fa-solid fa-filter mr-1"></i> Aplicar fechas</button></div>
+    </form>
+    <p id="globalStatus" role="status" class="text-sm text-slate-600"></p>
+    <div id="globalResult" class="hidden space-y-3">
+      <div class="flex flex-wrap justify-end gap-2">
+        <button id="globalExportPDF" type="button" class="bg-betesda-darkgreen hover:bg-betesda-green text-white rounded-xl px-3 py-2 text-xs font-bold"><i class="fa-solid fa-file-pdf mr-1"></i> Descargar PDF</button>
+        <button id="globalExportExcel" type="button" class="bg-betesda-green hover:bg-betesda-darkgreen text-white rounded-xl px-3 py-2 text-xs font-bold"><i class="fa-solid fa-file-excel mr-1"></i> Descargar Excel</button>
+      </div>
+      <div class="overflow-x-auto rounded-xl border border-betesda-lightgreen" role="region" aria-label="Concentrado por sucursal" tabindex="0">
+        <table id="globalTable" class="w-full text-xs tabular-nums">
+          <caption id="globalPeriod" class="bg-betesda-darkgreen px-3 py-3 text-white font-bold"></caption>
+          <thead id="globalHead"></thead>
+          <tbody id="globalBody"></tbody>
+        </table>
+      </div>
+      <p class="text-xs text-slate-600">El saldo inicial es opcional. Si lo capturas, se incluye en el flujo de caja y en las descargas.</p>
+    </div>
   </section>
   <section id="salesReport" class="hidden bg-white rounded-3xl border border-betesda-lightgreen shadow-sm p-4 sm:p-6 space-y-4">
     <div class="flex flex-wrap justify-between items-center gap-2 border-b border-betesda-lightgreen pb-3"><div><h1 class="font-extrabold uppercase text-betesda-darkgreen"><i class="fa-solid fa-chart-line text-betesda-green mr-1"></i> Reporte de ventas</h1><p class="text-xs text-slate-500">Importes basados en partidas de ventas no canceladas.</p></div><div class="flex gap-2"><button onclick="exportarExcel()" class="bg-betesda-green hover:bg-betesda-darkgreen text-white rounded-xl px-3 py-2 text-xs font-bold"><i class="fa-solid fa-file-excel mr-1"></i> Excel</button><button onclick="exportarPDF()" class="bg-betesda-darkgreen hover:bg-betesda-green text-white rounded-xl px-3 py-2 text-xs font-bold"><i class="fa-solid fa-file-pdf mr-1"></i> PDF</button></div></div>
@@ -137,11 +167,191 @@ async function logout(){try{await fetch('/api/auth/logout',{method:'POST',header
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function money(n){return Number(n||0).toLocaleString('es-MX',{style:'currency',currency:'MXN'});}
 function fechaMx(value){const match=String(value??'').match(/^(\d{4})-(\d{2})-(\d{2})/);if(match)return `${match[3]}/${match[2]}/${match[1]}`;const date=new Date(value);return Number.isNaN(date.getTime())?'':new Intl.DateTimeFormat('es-MX',{day:'2-digit',month:'2-digit',year:'numeric'}).format(date);}
-function toggleReporte(id,cargar){const panel=document.getElementById(id),alreadyOpen=!panel.classList.contains('hidden');document.querySelectorAll('#salesReport,#workshopReport,#cashReport,#invoicesReport').forEach(x=>x.classList.add('hidden'));document.querySelectorAll('[aria-controls]').forEach(x=>x.setAttribute('aria-expanded','false'));if(alreadyOpen)return;panel.classList.remove('hidden');document.querySelector(`[aria-controls="${id}"]`)?.setAttribute('aria-expanded','true');cargar();}
+function toggleReporte(id,cargar){const panel=document.getElementById(id),alreadyOpen=!panel.classList.contains('hidden');document.querySelectorAll('#salesReport,#workshopReport,#cashReport,#invoicesReport,#globalReport').forEach(x=>x.classList.add('hidden'));document.querySelectorAll('[aria-controls]').forEach(x=>x.setAttribute('aria-expanded','false'));if(alreadyOpen)return;panel.classList.remove('hidden');document.querySelector(`[aria-controls="${id}"]`)?.setAttribute('aria-expanded','true');cargar();}
 function mostrarReporteVentas(){toggleReporte('salesReport',cargarReporte);}
 function mostrarReporteTaller(){toggleReporte('workshopReport',cargarReporteTaller);}
 function mostrarReporteCaja(){toggleReporte('cashReport',cargarReporteCaja);}
 function mostrarReporteFacturas(){toggleReporte('invoicesReport',()=>{});}
+function mostrarReporteGlobal() {
+  toggleReporte('globalReport', () => {
+    const from = document.getElementById('globalDesde');
+    const to = document.getElementById('globalHasta');
+    if (from.value || to.value) return;
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    from.value = `${month}-01`;
+    to.value = `${month}-${String(now.getDate()).padStart(2, '0')}`;
+    cargarReporteGlobal();
+  });
+}
+
+async function cargarReporteGlobal() {
+  const from = document.getElementById('globalDesde').value;
+  const to = document.getElementById('globalHasta').value;
+  const status = document.getElementById('globalStatus');
+  const result = document.getElementById('globalResult');
+  const apply = document.getElementById('globalApply');
+  if (apply.disabled) return;
+  result.classList.add('hidden');
+  if (!from || !to || from > to) {
+    status.textContent = 'Selecciona un rango de fechas válido.';
+    status.classList.add('text-rose-700');
+    return;
+  }
+
+  apply.disabled = true;
+  status.classList.remove('text-rose-700');
+  status.textContent = 'Cargando el reporte…';
+  try {
+    const data = await api('/admin-reports/global?' + new URLSearchParams({ desde: from, hasta: to }));
+    if (!data.sucursales.length) {
+      status.textContent = 'No tienes sucursales activas disponibles para consultar.';
+      return;
+    }
+    renderReporteGlobal(data.sucursales, from, to);
+    result.classList.remove('hidden');
+    status.textContent = '';
+  } catch (error) {
+    status.textContent = error.message;
+    status.classList.add('text-rose-700');
+  } finally {
+    apply.disabled = false;
+  }
+}
+
+function renderReporteGlobal(branches, from, to) {
+  const columns = branches.map(branch => {
+    const ingresos = branch.ingresosOptica + branch.ingresosConsultas + branch.ingresosMedicamentos + branch.ingresosSinClasificar;
+    const egresos = branch.gastos + branch.retiros;
+    return { ...branch, ingresos, egresos, resultado: ingresos - egresos, saldoInicial: 0, flujo: branch.efectivo - egresos };
+  });
+  const headers = ['Concepto', ...columns.map(column => column.nombre), 'Total'];
+  const rows = [
+    {label: 'Ingresos', style: 'section'},
+    {label: 'Ingresos óptica', key: 'ingresosOptica'},
+    {label: 'Ingresos consultas', key: 'ingresosConsultas'},
+    {label: 'Ingresos medicamentos', key: 'ingresosMedicamentos'},
+    ...(columns.some(column => column.ingresosSinClasificar)
+      ? [{label: 'Ingresos sin clasificar', key: 'ingresosSinClasificar'}] : []),
+    {label: 'Total de ingresos', key: 'ingresos', style: 'subtotal'},
+    {label: 'Egresos', style: 'section'},
+    {label: 'Gastos diarios', key: 'gastos'},
+    {label: 'Retiros', key: 'retiros'},
+    {label: 'Total de egresos', key: 'egresos', style: 'subtotal'},
+    {label: 'Ingresos − egresos', key: 'resultado', style: 'total'},
+    {label: 'Caja', style: 'section'},
+    {label: 'Cobros netos en efectivo', key: 'efectivo'},
+    {label: 'Saldo inicial de caja', key: 'saldoInicial'},
+    {label: 'Flujo en caja', key: 'flujo', style: 'total'}
+  ];
+  const period = `${fechaMx(from)} al ${fechaMx(to)}`;
+  const filename = `reporte-general-global-${from}-${to}`;
+  const sum = amounts => amounts.reduce((total, amount) => total + amount, 0);
+  const currency = cents => money(cents / 100);
+  const styles = {subtotal: 'bg-slate-100 font-bold', total: 'bg-betesda-lightgreen font-bold text-betesda-darkgreen'};
+  const exportData = () => ({
+    headers, period, filename,
+    rows: rows.map(row => {
+      const amounts = row.key ? columns.map(column => column[row.key]) : [];
+      return { ...row, amounts: row.key ? [...amounts, sum(amounts)] : [] };
+    })
+  });
+  document.getElementById('globalPeriod').textContent = `INGRESOS Y EGRESOS · ${period}`;
+  document.getElementById('globalHead').innerHTML = `<tr class="bg-betesda-lightgreen text-betesda-darkgreen">
+    ${headers.map((label, index) => `<th scope="col" class="${index ? 'text-right' : 'text-left'}">${esc(label)}</th>`).join('')}
+  </tr>`;
+  const body = document.getElementById('globalBody');
+  body.innerHTML = exportData().rows.map(({ label, key, style, amounts }) => {
+    if (style === 'section') {
+      return `<tr class="bg-betesda-softgreen text-betesda-darkgreen"><th colspan="${headers.length}" class="text-left uppercase">${label}</th></tr>`;
+    }
+    const cells = columns.map((column, index) => key === 'saldoInicial'
+      ? `<td class="text-right"><input type="number" step="0.01" placeholder="0.00"
+          aria-label="Saldo inicial de ${esc(column.nombre)}" class="w-28 p-1.5 text-right border rounded-lg"></td>`
+      : `<td class="text-right">${currency(amounts[index])}</td>`).join('');
+    return `<tr data-global-row="${key}" class="border-b border-slate-200 ${styles[style] || 'bg-white'}">
+      <th scope="row" class="text-left">${label}</th>
+      ${cells}
+      <td class="text-right font-bold border-l border-slate-200">${currency(amounts.at(-1))}</td>
+    </tr>`;
+  }).join('');
+
+  const inputs = body.querySelectorAll('input');
+  const flows = body.querySelectorAll('[data-global-row="flujo"] td');
+  const openingTotal = body.querySelector('[data-global-row="saldoInicial"] td:last-child');
+  body.oninput = () => {
+    inputs.forEach((input, index) => {
+      const column = columns[index];
+      column.saldoInicial = Number.isFinite(input.valueAsNumber) ? Math.round(input.valueAsNumber * 100) : 0;
+      column.flujo = column.efectivo - column.egresos + column.saldoInicial;
+      flows[index].textContent = currency(column.flujo);
+    });
+    openingTotal.textContent = currency(sum(columns.map(column => column.saldoInicial)));
+    flows[columns.length].textContent = currency(sum(columns.map(column => column.flujo)));
+  };
+  document.getElementById('globalExportExcel').onclick = () => exportarGlobalExcel(exportData());
+  document.getElementById('globalExportPDF').onclick = () => exportarGlobalPDF(exportData());
+}
+
+function exportarGlobalExcel({ headers, rows, period, filename }) {
+  const xlsx = window.XLSX;
+  if (!xlsx) {
+    alert('No se pudo cargar el exportador de Excel. Revisa tu conexión a internet e inténtalo de nuevo.');
+    return;
+  }
+  const values = rows.map(row => [row.label, ...row.amounts.map(cents => cents / 100)]);
+  const sheet = xlsx.utils.aoa_to_sheet([['Reporte general global · Óptica Betesda'], [period], [], headers, ...values]);
+  sheet['!cols'] = headers.map((label, column) => ({ wch: Math.max(column ? 18 : 29, label.length + 2) }));
+  rows.forEach((row, index) => {
+    row.amounts.forEach((_, column) => {
+      sheet[xlsx.utils.encode_cell({r: index + 4, c: column + 1})].z = '"$"#,##0.00;-"$"#,##0.00';
+    });
+  });
+  const workbook = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(workbook, sheet, 'Reporte general global');
+  xlsx.writeFile(workbook, filename + '.xlsx');
+}
+
+function exportarGlobalPDF({ headers, rows, period, filename }) {
+  const JsPDF = window.jspdf?.jsPDF;
+  const doc = JsPDF && new JsPDF({ orientation: 'landscape' });
+  if (!doc?.autoTable) {
+    alert('No se pudo cargar el exportador PDF. Revisa tu conexión a internet e inténtalo de nuevo.');
+    return;
+  }
+  const fills = {section: [242, 248, 243], subtotal: [241, 245, 249], total: [215, 236, 217]};
+  doc.autoTable({
+    head: [headers],
+    body: rows.map(row => [row.label.replace('−', '-'), ...headers.slice(1).map((_, index) =>
+      row.key ? money(row.amounts[index] / 100) : '')]),
+    margin: { top: 30, left: 14, right: 14 },
+    theme: 'grid',
+    styles: { fontSize: 8, halign: 'right', minCellWidth: 20 },
+    columnStyles: { 0: { halign: 'left', minCellWidth: 42 } },
+    headStyles: { fillColor: [0, 104, 55] },
+    horizontalPageBreak: true,
+    horizontalPageBreakRepeat: [0],
+    didParseCell({ cell, column, row, section }) {
+      if (column.index === 0) cell.styles.halign = 'left';
+      if (section !== 'body') return;
+      const fill = fills[rows[row.index].style];
+      if (fill) {
+        cell.styles.fillColor = fill;
+        cell.styles.fontStyle = 'bold';
+      }
+      if (column.index === headers.length - 1) cell.styles.fontStyle = 'bold';
+    },
+    didDrawPage() {
+      doc.setTextColor(0, 104, 55);
+      doc.setFontSize(16);
+      doc.text('Óptica Betesda · Reporte general global', 14, 15);
+      doc.setTextColor(70, 85, 70);
+      doc.setFontSize(10);
+      doc.text(period + ' · MXN', 14, 23);
+    }
+  });
+  doc.save(filename + '.pdf');
+}
 async function cargarReporteFacturas(){const err=document.getElementById('invoicesError');err.classList.add('hidden');const search=document.getElementById('invoiceSearch').value.trim(),from=document.getElementById('invoiceDesde').value,to=document.getElementById('invoiceHasta').value;if(!search&&!from&&!to){err.textContent='Escribe un folio/proveedor o selecciona al menos una fecha para buscar.';err.classList.remove('hidden');return;}try{const q=new URLSearchParams();if(search)q.set('buscar',search);if(from)q.set('desde',from);if(to)q.set('hasta',to);if(document.getElementById('invoiceSucursal').value)q.set('sucursalId',document.getElementById('invoiceSucursal').value);invoiceData=await api('/admin-reports/invoices?'+q);invoiceSearchDone=true;renderReporteFacturas();}catch(e){err.textContent=e.message;err.classList.remove('hidden');}}
 function renderReporteFacturas(){const invoices=invoiceData.facturas||[],sum=(key)=>invoices.reduce((total,x)=>total+Number(x[key]||0),0),canExport=invoiceSearchDone&&invoices.length>0;document.getElementById('invoiceSummary').classList.toggle('hidden',!invoiceSearchDone);document.getElementById('printInvoiceReport').disabled=!canExport;document.getElementById('exportInvoiceReport').disabled=!canExport;document.getElementById('invoiceCount').textContent=invoices.length;document.getElementById('invoiceTaxTotal').textContent=money(sum('impuestos'));document.getElementById('invoiceGrandTotal').textContent=money(sum('total'));document.getElementById('invoiceRows').innerHTML=invoices.map(x=>`<tr class="border-b"><td class="p-3">${fechaMx(x.fecha)}</td><td class="p-3 font-bold">${esc(x.folio)}</td><td class="p-3">${esc(x.proveedor)}</td><td class="p-3">${esc(x.sucursalNombre)}</td><td class="p-3">${esc(x.tipoEntrada)}</td><td class="p-3 text-right">${(x.items||[]).length}</td><td class="p-3 text-right font-bold">${money(x.total)}</td><td class="p-3 text-center"><button onclick="imprimirFacturaCompra('${esc(x.id)}')" class="bg-betesda-softgreen hover:bg-betesda-lightgreen text-betesda-darkgreen rounded-lg px-3 py-1.5 font-bold"><i class="fa-solid fa-print mr-1"></i> Factura</button></td></tr>`).join('')||'<tr><td colspan="8" class="p-4 text-center text-slate-500">No hay facturas para esos criterios.</td></tr>';}
 function exportarFacturasExcel(){const invoices=invoiceData.facturas||[];if(!invoiceSearchDone||!invoices.length){alert('Primero busca facturas y asegúrate de que haya resultados.');return;}if(!window.XLSX){alert('No se pudo cargar el exportador de Excel. Revisa tu conexión a internet e inténtalo de nuevo.');return;}const sum=key=>invoices.reduce((total,x)=>total+Number(x[key]||0),0),wb=XLSX.utils.book_new();const summary=[['Reporte de facturas · Óptica Betesda'],[periodoFacturas()],[],['Indicador','Importe'],['Cantidad de facturas',invoices.length],['Subtotal',sum('subtotal')],['Impuestos',sum('impuestos')],['Importe total',sum('total')]];const headers=['Fecha','Folio','Proveedor','Sucursal','Tipo de entrada','Estado','Partidas','Subtotal','Impuestos','Total'];const rows=invoices.map(x=>[fechaMx(x.fecha),x.folio,x.proveedor,x.sucursalNombre,x.tipoEntrada,x.estado,(x.items||[]).length,Number(x.subtotal||0),Number(x.impuestos||0),Number(x.total||0)]);const detailHeaders=['Fecha factura','Folio','Proveedor','Sucursal','SKU','Descripción','Lote','Caducidad','Cantidad','Costo unitario','Importe'];const details=invoices.flatMap(x=>(x.items||[]).map(item=>[fechaMx(x.fecha),x.folio,x.proveedor,x.sucursalNombre,item.sku,`${item.descripcion||''}${item.marca?` · ${item.marca}`:''}${item.modelo?` · ${item.modelo}`:''}`,item.lote||'',item.fechaCaducidad?fechaMx(item.fechaCaducidad):'',Number(item.cantidad||0),Number(item.costo||0),Number(item.total||0)]));XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summary),'Resumen');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([headers,...rows]),'Facturas');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([detailHeaders,...details]),'Partidas');const desde=document.getElementById('invoiceDesde').value||'inicio',hasta=document.getElementById('invoiceHasta').value||'hoy';XLSX.writeFile(wb,`facturas-${desde}-${hasta}.xlsx`.toLowerCase());}
