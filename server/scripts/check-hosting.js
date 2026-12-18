@@ -64,7 +64,7 @@ async function verifyHttp(connection, articleId, loginPassword) {
   for (let index = 0; index < 3; index++) {
     const before = operationDateTime().date;
     const { venta } = await api('/sales', { method: 'POST', expected: 201, body: {
-      sucursalId: 'TEST-SUC', montoCobradoAhora: 100, metodoPago: 'Efectivo',
+      sucursalId: 'TEST-SUC', montoCobradoAhora: 100, metodoPago: 'Efectivo', fechaEntrega: '2099-05-01',
       items: [{ articuloId: articleId, tipo: 'MICA', nombre: 'Mica de prueba', cantidad: 1, precio: 100,
         rx: { tipoArmazon: 'Armazón de línea', od: { esf: '2.25' } } }]
     } });
@@ -98,6 +98,9 @@ async function verifyHttp(connection, articleId, loginPassword) {
   const { ventas } = await api('/sales?sucursalId=TEST-SUC');
   assert.equal(ventas.filter(sale => sale.estadoRuta === 'RECIBIDO_EN_SUCURSAL').length, 3);
   await api(`/sales/${ventas[0].id}/workshop-status`, { method: 'PUT', body: { estado: 'Entregado' } });
+  const legacyFolio = 'RUT-20261218151738-PRUEBA';
+  await connection.execute(`UPDATE rutas SET folio=?,creada_en='2026-12-18 15:17:38',
+    despachada_en='2026-12-18 15:17:39',recibida_en='2026-12-18 09:42:00' WHERE id=?`, [legacyFolio, outbound.id]);
   const { rutas } = await api('/history');
   assert.ok(rutas.some(route => route.folio === inbound.folio));
   const delivered = ventas[0].folio;
@@ -113,6 +116,13 @@ async function verifyHttp(connection, articleId, loginPassword) {
   assert.ok(older.ventas.some(sale => sale.folio === delivered && sale.flujoTallerCompletado));
   const found = await api('/history?' + new URLSearchParams({ folio: delivered.toLowerCase() }));
   assert.equal(found.ventas[0].folio, delivered);
+  assert.equal(found.ventas[0].fechaEntrega, '2099-05-01');
+  assert.match(found.ventas[0].fechaHoraEntrega, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+  assert.ok(!found.ventas[0].fechaHoraEntrega.startsWith('2099'));
+  assert.equal(found.ventas[0].entregadoPor, 'prueba');
+  const legacyRoute = found.rutas.find(route => route.folio === legacyFolio);
+  assert.equal(legacyRoute.fechaDespacho, '2026-12-18T09:17:39');
+  assert.equal(legacyRoute.fechaRecepcion, '2026-12-18T09:42:00');
   assert.ok(found.rutas.some(route => route.folio === inbound.folio));
   const cash = { sucursalId: 'TEST-SUC', monto: 10 };
   const beforeCash = operationDateTime().date;

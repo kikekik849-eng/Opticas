@@ -1,6 +1,7 @@
 const express=require('express');
 const pool=require('../db');
 const {requireAuth,requireModule}=require('../middleware/auth');
+const {routeHistoryTimes}=require('../helpers/history-time');
 
 const router=express.Router();
 const linkedSale=`rd.folio_referencia=v.folio AND COALESCE(rd.sucursal_referencia_id,
@@ -67,6 +68,7 @@ router.get('/',async(req,res,next)=>{
       (SELECT COALESCE(SUM(CASE WHEN p.tipo='PAGO' THEN p.monto ELSE -p.monto END),0) FROM venta_pagos p WHERE p.venta_id=v.id) pagado,
       (SELECT COALESCE(SUM(CASE WHEN p.tipo='PAGO' THEN p.monto ELSE 0 END),0) FROM venta_pagos p WHERE p.venta_id=v.id) pagado_bruto,
       DATE_FORMAT(v.fecha,'%Y-%m-%d') fecha_iso,TIME_FORMAT(v.fecha,'%H:%i') hora_iso,
+      DATE_FORMAT(v.fecha_entrega,'%Y-%m-%d') entrega_programada,
       DATE_FORMAT(v.fecha,'%Y-%m-%d %H:%i:%s') fecha_cursor
       FROM ventas v JOIN sucursales s ON s.id=v.sucursal_id ${where}
       ORDER BY v.fecha DESC,v.id DESC LIMIT 2001`,params);
@@ -85,7 +87,8 @@ router.get('/',async(req,res,next)=>{
         LEFT JOIN marcas m ON m.id=pd.marca_id LEFT JOIN modelos mo ON mo.id=pd.modelo_id LEFT JOIN medicamentos_detalle md ON md.articulo_id=a.id
         LEFT JOIN catalogo_micas cm ON cm.articulo_id=a.id
         LEFT JOIN venta_detalle_recetas rx ON rx.venta_detalle_id=vd.id WHERE vd.venta_id IN (${saleMarks}) ORDER BY vd.id`,saleIds);
-      [paymentRows]=await pool.execute(`SELECT p.venta_id,DATE_FORMAT(p.fecha,'%Y-%m-%d') fecha,TIME_FORMAT(p.fecha,'%H:%i') hora,p.monto,p.metodo_pago,p.nota,p.tipo,u.usuario,s.nombre sucursal_nombre
+      [paymentRows]=await pool.execute(`SELECT p.venta_id,DATE_FORMAT(p.fecha,'%Y-%m-%d') fecha,TIME_FORMAT(p.fecha,'%H:%i') hora,
+        DATE_FORMAT(p.fecha,'%Y-%m-%dT%H:%i:%s') fecha_hora,p.monto,p.metodo_pago,p.nota,p.tipo,u.usuario,s.nombre sucursal_nombre
         FROM venta_pagos p LEFT JOIN caja_movimientos cm ON cm.id=p.movimiento_caja_id LEFT JOIN usuarios u ON u.id=cm.usuario_id
         LEFT JOIN ventas v ON v.id=p.venta_id LEFT JOIN sucursales s ON s.id=v.sucursal_id
         WHERE p.venta_id IN (${saleMarks}) ORDER BY p.fecha,p.id`,saleIds);
@@ -106,19 +109,61 @@ router.get('/',async(req,res,next)=>{
           marcaNombre:d.marca||'',modeloNombre:d.modelo||''});
         detailsBySale.set(String(d.venta_id),list);
       }
-      for(const p of paymentRows){const list=paymentsBySale.get(String(p.venta_id))||[];list.push({fecha:p.fecha,hora:p.hora,monto:Number(p.monto),metodo:p.metodo_pago,notaAbono:p.nota||'',tipo:p.tipo,usuario:p.usuario||'',sucursalNombre:p.sucursal_nombre||''});paymentsBySale.set(String(p.venta_id),list);}
+      for(const p of paymentRows){const list=paymentsBySale.get(String(p.venta_id))||[];list.push({fecha:p.fecha,hora:p.hora,fechaHora:p.fecha_hora,monto:Number(p.monto),metodo:p.metodo_pago,notaAbono:p.nota||'',tipo:p.tipo,usuario:p.usuario||'',sucursalNombre:p.sucursal_nombre||''});paymentsBySale.set(String(p.venta_id),list);}
     }
-    const ordersBySale=new Map();let orderIds=[],orders=[];
-    if(saleIds.length){[orders]=await pool.execute(`SELECT ot.id,vd.venta_id,ot.venta_detalle_id,ot.sucursal_origen_id,ot.sucursal_taller_id,ot.estado,
-      ot.fecha_creacion,ot.fecha_entrega,v.folio,v.paciente_nombre,v.paciente_telefono,v.paciente_direccion,v.estado_taller,v.estado_ruta,v.fecha_entrega venta_fecha_entrega
-      FROM ordenes_taller ot JOIN venta_detalles vd ON vd.id=ot.venta_detalle_id JOIN ventas v ON v.id=vd.venta_id WHERE vd.venta_id IN (${saleMarks}) ORDER BY ot.id`,saleIds);
-      orderIds=orders.map(x=>x.id);if(orderIds.length){const marks=orderIds.map(()=>'?').join(',');const [events]=await pool.execute(`SELECT te.*,u.usuario FROM taller_eventos te LEFT JOIN usuarios u ON u.id=te.usuario_id WHERE te.orden_taller_id IN (${marks}) ORDER BY te.fecha,te.id`,orderIds);const eventMap=new Map();for(const ev of events){const list=eventMap.get(String(ev.orden_taller_id))||[];list.push({fechaHora:ev.fecha,fecha:ev.fecha,titulo:ev.titulo,descripcion:ev.titulo,quien:ev.usuario||'',usuario:ev.usuario||'',extra:ev.detalle||'',detalle:ev.detalle||''});eventMap.set(String(ev.orden_taller_id),list);}for(const o of orders){const list=ordersBySale.get(String(o.venta_id))||[];const line=detailsBySale.get(String(o.venta_id))||[];const item=line.find(d=>String(d.ventaDetalleId)===String(o.venta_detalle_id));list.push({id:String(o.id),ventaDetalleId:String(o.venta_detalle_id),nota:o.folio,folio:o.folio,sucursalId:String(o.sucursal_origen_id),sucursalNombre:'',cliente:o.paciente_nombre||'',telefono:o.paciente_telefono||'',direccion:o.paciente_direccion||'',items:line,estadoTaller:o.estado,estado:o.estado,tallerTerminado:/terminad|listo|espera|entregado/i.test(o.estado||''),fechaEntrega:o.fecha_entrega||o.venta_fecha_entrega||'',fechaHoraEntregaSucursal:o.fecha_entrega||'',rx:item?.rx||null,historialEventos:eventMap.get(String(o.id))||[]});ordersBySale.set(String(o.venta_id),list);}}
+    const deliveries=new Map(), mappedOrders=[];
+    if(saleIds.length){
+      const [orders]=await pool.execute(`SELECT ot.id,vd.venta_id,ot.venta_detalle_id,ot.sucursal_origen_id,ot.estado,
+        v.folio,v.paciente_nombre,v.paciente_telefono,v.paciente_direccion,
+        DATE_FORMAT(COALESCE(ot.fecha_entrega,v.fecha_entrega),'%Y-%m-%d') fecha_entrega
+        FROM ordenes_taller ot JOIN venta_detalles vd ON vd.id=ot.venta_detalle_id JOIN ventas v ON v.id=vd.venta_id
+        WHERE vd.venta_id IN (${saleMarks}) ORDER BY ot.id`,saleIds);
+      const eventMap=new Map();
+      const orderSales=new Map(orders.map(order=>[String(order.id),String(order.venta_id)]));
+      if(orders.length){
+        const orderMarks=orders.map(()=>'?').join(',');
+        const [events]=await pool.execute(`SELECT te.*,u.usuario,DATE_FORMAT(te.fecha,'%Y-%m-%dT%H:%i:%s') fecha_iso
+          FROM taller_eventos te LEFT JOIN usuarios u ON u.id=te.usuario_id
+          WHERE te.orden_taller_id IN (${orderMarks}) ORDER BY te.fecha,te.id`,orders.map(order=>order.id));
+        for(const ev of events){
+          const key=String(ev.orden_taller_id), saleId=orderSales.get(key);
+          const list=eventMap.get(key)||[];
+          const event={fechaHora:ev.fecha_iso,fecha:ev.fecha_iso,estado:ev.estado,titulo:ev.titulo,descripcion:ev.titulo,
+            quien:ev.usuario||'',usuario:ev.usuario||'',extra:ev.detalle||'',detalle:ev.detalle||''};
+          list.push(event);
+          eventMap.set(key,list);
+          if(ev.estado==='Entregado'&&!deliveries.has(saleId)) deliveries.set(saleId,event);
+        }
+      }
+      const pendingDeliveryIds=sales.filter(v=>v.estado_taller==='Entregado'&&!deliveries.has(String(v.id))).map(v=>v.id);
+      if(pendingDeliveryIds.length){
+        const deliveryMarks=pendingDeliveryIds.map(()=>'?').join(',');
+        const [events]=await pool.execute(`SELECT v.id,u.usuario,ae.detalle,DATE_FORMAT(ae.fecha,'%Y-%m-%dT%H:%i:%s') fecha_iso
+          FROM ventas v JOIN auditoria_eventos ae ON ae.sucursal_id=v.sucursal_id
+            AND ((ae.accion='Estado de taller actualizado' AND ae.detalle=CONCAT('Venta ',v.folio,': Entregado.'))
+              OR (ae.accion='Orden entregada en Sucursal' AND ae.detalle=CONCAT('Orden ',v.folio,': Entregado.')))
+          LEFT JOIN usuarios u ON u.id=ae.usuario_id WHERE v.id IN (${deliveryMarks}) ORDER BY ae.fecha,ae.id`,pendingDeliveryIds);
+        for(const ev of events){
+          if(!deliveries.has(String(ev.id))) deliveries.set(String(ev.id),{fechaHora:ev.fecha_iso,quien:ev.usuario||'',detalle:ev.detalle||''});
+        }
+      }
+      for(const order of orders){
+        const items=detailsBySale.get(String(order.venta_id))||[];
+        const item=items.find(detail=>detail.ventaDetalleId===String(order.venta_detalle_id));
+        mappedOrders.push({id:String(order.id),ventaDetalleId:String(order.venta_detalle_id),nota:order.folio,folio:order.folio,
+          sucursalId:String(order.sucursal_origen_id),sucursalNombre:'',cliente:order.paciente_nombre||'',
+          telefono:order.paciente_telefono||'',direccion:order.paciente_direccion||'',items,estadoTaller:order.estado,estado:order.estado,
+          tallerTerminado:/terminad|listo|espera|entregado/i.test(order.estado||''),fechaEntrega:order.fecha_entrega||'',
+          rx:item?.rx||null,historialEventos:eventMap.get(String(order.id))||[]});
+      }
     }
     let routes=[];
     if(saleIds.length){
       const branchScope=req.authUser.acceso_global_sucursales?'':`AND (r.origen_id IN (${marks}) OR r.destino_id IN (${marks}))`;
       [routes]=await pool.execute(`SELECT r.*,o.nombre origen_nombre,d.nombre destino_nombre,uc.usuario creado_por_usuario,ud.usuario despachado_por_usuario,ur.usuario recibido_por_usuario,
-      DATE_FORMAT(r.creada_en,'%d/%m/%Y %H:%i') fecha_creacion,DATE_FORMAT(r.creada_en,'%Y-%m-%dT%H:%i:%s') fecha_creacion_iso
+      DATE_FORMAT(r.creada_en,'%Y-%m-%dT%H:%i:%s') fecha_creacion_iso,
+      DATE_FORMAT(r.despachada_en,'%Y-%m-%dT%H:%i:%s') fecha_despacho_iso,
+      DATE_FORMAT(r.recibida_en,'%Y-%m-%dT%H:%i:%s') fecha_recepcion_iso
       FROM rutas r JOIN sucursales o ON o.id=r.origen_id JOIN sucursales d ON d.id=r.destino_id LEFT JOIN usuarios uc ON uc.id=r.creada_por
       LEFT JOIN usuarios ud ON ud.id=r.despachada_por LEFT JOIN usuarios ur ON ur.id=r.recibida_por
       WHERE EXISTS (SELECT 1 FROM ruta_detalles rd JOIN ventas v ON ${linkedSale}
@@ -128,9 +173,39 @@ router.get('/',async(req,res,next)=>{
     const routeIds=routes.map(r=>r.id),routeItems=new Map(),routeEvents=new Map();
     if(routeIds.length){const q=routeIds.map(()=>'?').join(',');const [items]=await pool.execute(`SELECT rd.*,a.sku,a.nombre articulo_nombre FROM ruta_detalles rd LEFT JOIN articulos a ON a.id=rd.articulo_id WHERE rd.ruta_id IN (${q}) ORDER BY rd.id`,routeIds);for(const x of items){const list=routeItems.get(String(x.ruta_id))||[];list.push({id:String(x.id),codigo:x.folio_referencia||x.sku||'',folio:x.folio_referencia||'',nota:x.folio_referencia||'',articuloId:x.articulo_id?String(x.articulo_id):null,lote:x.lote||'',sucursalId:x.sucursal_referencia_id||'',descripcion:x.descripcion_snapshot||x.articulo_nombre||'',cantidad:Number(x.cantidad),tipo:x.tipo_item||'Manual'});routeItems.set(String(x.ruta_id),list);}const [evs]=await pool.execute(`SELECT re.*,u.usuario FROM ruta_eventos re LEFT JOIN usuarios u ON u.id=re.usuario_id WHERE re.ruta_id IN (${q}) ORDER BY re.fecha,re.id`,routeIds);for(const e of evs){const list=routeEvents.get(String(e.ruta_id))||[];list.push({fechaHora:e.fecha,fecha:e.fecha,titulo:e.titulo,quien:e.usuario||'',usuario:e.usuario||'',detalle:e.detalle||'',sucursal:''});routeEvents.set(String(e.ruta_id),list);}}
     const routeState={BORRADOR:'Preparando',EN_RUTA:'En Ruta',RECIBIDA:'Recibido',CANCELADA:'Cancelada'};
-    const mappedRoutes=routes.map(r=>({id:String(r.id),folio:r.folio,tipo:r.tipo,origenId:r.origen_id,origenNombre:r.origen_nombre,destinoId:r.destino_id,destinoNombre:r.destino_nombre,mensajero:r.mensajero||'',prioridad:r.prioridad||'',estatus:routeState[r.estatus]||r.estatus,notas:r.notas||'',moverInventario:Boolean(r.mover_inventario),fechaCreacion:r.fecha_creacion,fechaCreacionISO:r.fecha_creacion_iso,creadoPor:r.creado_por_usuario||'',fechaDespacho:r.despachada_en||null,despachadoPor:r.despachado_por_usuario||'',fechaRecepcion:r.recibida_en||null,fechaRecepcionMatriz:r.tipo==='Envío RX a Taller Matriz'?r.recibida_en:null,recibidoMatrizPor:r.tipo==='Envío RX a Taller Matriz'?(r.recibido_por_usuario||''):'',fechaRecepcionSucursal:r.tipo==='Retorno Trabajo Terminado'?r.recibida_en:null,recibidoSucursalPor:r.tipo==='Retorno Trabajo Terminado'?(r.recibido_por_usuario||''):'',recibidoPor:r.recibido_por_usuario||'',items:routeItems.get(String(r.id))||[],folios:(routeItems.get(String(r.id))||[]).map(i=>i.codigo),historialEventos:routeEvents.get(String(r.id))||[]}));
-    const mappedSales=sales.map(v=>{const paid=Number(v.pagado)||0;const payment=paymentsBySale.get(String(v.id))||[];const saleItems=detailsBySale.get(String(v.id))||[];const globalDiscountPercent=Number(v.descuento_porcentaje)||0;const subtotalAfterItemDiscounts=saleItems.reduce((sum,item)=>sum+(Number(item.total)||0),0);const requiresWorkshop=saleItems.some(item=>item.tipo==='MICA'||(item.tipo==='PRODUCTO'&&String(item.categoriaId||'')==='3'&&Boolean(item.rx)));return{id:String(v.id),nota:v.folio,folio:v.folio,sucursalId:v.sucursal_id,sucursalNombre:v.sucursal_nombre,tallerSucursalId:v.taller_sucursal_id,fecha:v.fecha_iso,hora:v.hora_iso,fechaEntrega:v.fecha_entrega,paciente:v.paciente_nombre||'Público General',cliente:v.paciente_nombre||'Público General',edad:v.paciente_edad||'',telefono:v.paciente_telefono||'',direccion:v.paciente_direccion||'',vendedor:v.vendedor||'',total:Number(v.total),subtotalArticulos:Number(v.subtotal),descuentoGlobalPorcentaje:globalDiscountPercent,montoDescuentoGlobal:Number((subtotalAfterItemDiscounts*globalDiscountPercent/100).toFixed(2)),montoCobradoAhora:paid,saldoPendiente:v.estado==='CANCELADA'?0:Math.max(0,Number(v.total)-paid),montoCobradoOriginalAntesCancelacion:Number(v.pagado_bruto),estado:v.estado,estadoTaller:v.estado_taller||'',estadoRuta:v.estado_ruta||'',cancelada:v.estado==='CANCELADA',motivoCancelacion:v.motivo_cancelacion||'',requiereFlujoTaller:requiresWorkshop,historialAbonos:payment,abonos:payment,items:saleItems,carrito:saleItems,bitacoraEventos:[],fechaHoraEntrega:v.fecha_entrega||'',flujoTallerCompletado:/entregad/i.test(v.estado_taller||'')};});
-    const mappedOrders=orders.map(o=>(ordersBySale.get(String(o.venta_id))||[]).find(x=>x.id===String(o.id))).filter(Boolean);
+    const mappedRoutes=routes.map(r=>{
+      const {created,dispatched,received}=routeHistoryTimes(r);
+      const items=routeItems.get(String(r.id))||[];
+      const toMatrix=r.tipo==='Envío RX a Taller Matriz', toBranch=r.tipo==='Retorno Trabajo Terminado';
+      return {id:String(r.id),folio:r.folio,tipo:r.tipo,origenId:r.origen_id,origenNombre:r.origen_nombre,
+        destinoId:r.destino_id,destinoNombre:r.destino_nombre,mensajero:r.mensajero||'',prioridad:r.prioridad||'',
+        estatus:routeState[r.estatus]||r.estatus,notas:r.notas||'',moverInventario:Boolean(r.mover_inventario),
+        fechaCreacion:created,fechaCreacionISO:created,creadoPor:r.creado_por_usuario||'',fechaDespacho:dispatched,
+        despachadoPor:r.despachado_por_usuario||'',fechaRecepcion:received,fechaRecepcionMatriz:toMatrix?received:null,
+        recibidoMatrizPor:toMatrix?(r.recibido_por_usuario||''):'',fechaRecepcionSucursal:toBranch?received:null,
+        recibidoSucursalPor:toBranch?(r.recibido_por_usuario||''):'',recibidoPor:r.recibido_por_usuario||'',
+        items,folios:items.map(item=>item.codigo),historialEventos:routeEvents.get(String(r.id))||[]};
+    });
+    const mappedSales=sales.map(v=>{
+      const id=String(v.id), paid=Number(v.pagado)||0, total=Number(v.total);
+      const payment=paymentsBySale.get(id)||[], saleItems=detailsBySale.get(id)||[];
+      const globalDiscountPercent=Number(v.descuento_porcentaje)||0;
+      const subtotalAfterItemDiscounts=saleItems.reduce((sum,item)=>sum+(Number(item.total)||0),0);
+      const requiresWorkshop=saleItems.some(item=>item.tipo==='MICA'||(item.tipo==='PRODUCTO'&&String(item.categoriaId||'')==='3'&&Boolean(item.rx)));
+      const delivery=v.estado_taller==='Entregado'?deliveries.get(id):null;
+      return {id,nota:v.folio,folio:v.folio,sucursalId:v.sucursal_id,sucursalNombre:v.sucursal_nombre,
+        tallerSucursalId:v.taller_sucursal_id,fecha:v.fecha_iso,hora:v.hora_iso,fechaHora:v.fecha_cursor.replace(' ','T'),
+        fechaEntrega:v.entrega_programada,paciente:v.paciente_nombre||'Público General',cliente:v.paciente_nombre||'Público General',
+        edad:v.paciente_edad||'',telefono:v.paciente_telefono||'',direccion:v.paciente_direccion||'',vendedor:v.vendedor||'',
+        total,subtotalArticulos:Number(v.subtotal),descuentoGlobalPorcentaje:globalDiscountPercent,
+        montoDescuentoGlobal:Number((subtotalAfterItemDiscounts*globalDiscountPercent/100).toFixed(2)),
+        montoCobradoAhora:paid,saldoPendiente:v.estado==='CANCELADA'?0:Math.max(0,total-paid),
+        montoCobradoOriginalAntesCancelacion:Number(v.pagado_bruto),estado:v.estado,estadoTaller:v.estado_taller||'',
+        estadoRuta:v.estado_ruta||'',cancelada:v.estado==='CANCELADA',motivoCancelacion:v.motivo_cancelacion||'',
+        requiereFlujoTaller:requiresWorkshop,historialAbonos:payment,abonos:payment,items:saleItems,carrito:saleItems,
+        bitacoraEventos:[],fechaHoraEntrega:delivery?.fechaHora||'',entregadoPor:delivery?.quien||'',
+        detalleEntrega:delivery?.detalle||'',flujoTallerCompletado:v.estado_taller==='Entregado'};
+    });
     const workshopEvents = [...new Map(mappedOrders.flatMap(o=>o.historialEventos.map(e=>({...e,folio:o.folio,sucursalId:o.sucursalId})))
       .map(e=>[[e.folio,e.sucursalId,e.fecha,e.titulo,e.detalle].join('|'),e])).values()];
     res.json({ok:true,ventas:mappedSales,rutas:mappedRoutes,ordenesTaller:mappedOrders,eventosTaller:workshopEvents,abonos:[...paymentsBySale.values()].flat(),siguiente});

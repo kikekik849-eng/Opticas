@@ -747,7 +747,7 @@
             });
         }
 
-        function construirBitacoraCompleta(v, rutaVinculada, ordenTaller) {
+        function construirBitacoraCompleta(v, ordenTaller) {
             const eventos = [];
             const fechaInicio = parseFechaHoraVenta(v) || v.fecha || '';
             const totalVenta = Number(v.total) || 0;
@@ -765,8 +765,8 @@
                 orden: 1,
                 fecha: fechaInicio,
                 titulo: esPagoCompleto
-                    ? `1. Venta registrada en Punto de Venta — PAGO COMPLETO ($${totalVenta.toFixed(2)})`
-                    : `1. Venta registrada en Punto de Venta — ANTICIPO (Total: $${totalVenta.toFixed(2)} | Resta: $${saldoPendiente.toFixed(2)})`,
+                    ? `Venta registrada en Punto de Venta — PAGO COMPLETO ($${totalVenta.toFixed(2)})`
+                    : `Venta registrada en Punto de Venta — ANTICIPO (Total: $${totalVenta.toFixed(2)} | Resta: $${saldoPendiente.toFixed(2)})`,
                 quien: v.vendedor || v.usuario || 'Admin',
                 sucursal: v.sucursalNombre || TALLER_MATRIZ.nombre,
                 extra: tieneRX ? 'Trabajo con RX / Mica' : 'Venta directa (Sin RX)'
@@ -809,12 +809,12 @@
 
             rutasDeEstaNota.forEach(r => {
                 if (r.tipo === 'Envío RX a Taller Matriz') {
-                    const fEnvio = r.fechaDespacho || r.fechaEnvioMatriz || r.fechaCreacion;
+                    const fEnvio = r.fechaDespacho || r.fechaEnvioMatriz;
                     if (fEnvio) {
                         eventos.push({
                             orden: 3,
                             fecha: fEnvio,
-                            titulo: `2. Envío a Matriz registrado (${r.folio || 'Ruta'})`,
+                            titulo: `Envío a Matriz registrado (${r.folio || 'Ruta'})`,
                             quien: r.despachadoPor || r.enviadoMatrizPor || r.creadoPor || 'Sucursal',
                             sucursal: r.origenNombre || v.sucursalNombre || 'Sucursal',
                             extra: r.mensajero ? `Mensajero: ${r.mensajero}` : ''
@@ -825,19 +825,19 @@
                         eventos.push({
                             orden: 4,
                             fecha: fRecMatriz,
-                            titulo: `3. Aceptado / Recibido en Matriz (${r.folio || 'Ruta'})`,
+                            titulo: `Aceptado / Recibido en Matriz (${r.folio || 'Ruta'})`,
                             quien: r.recibidoMatrizPor || r.recibidoPor || 'Encargado / Admin Matriz',
                             sucursal: 'Matriz',
                             extra: ''
                         });
                     }
                 } else if (r.tipo === 'Retorno Trabajo Terminado') {
-                    const fRegreso = r.fechaDespacho || r.fechaRegresoSucursal || r.fechaCreacion;
+                    const fRegreso = r.fechaDespacho || r.fechaRegresoSucursal;
                     if (fRegreso) {
                         eventos.push({
                             orden: 7,
                             fecha: fRegreso,
-                            titulo: `6. Regreso de Matriz a Sucursal registrado (${r.folio || 'Ruta'})`,
+                            titulo: `Regreso de Matriz a Sucursal registrado (${r.folio || 'Ruta'})`,
                             quien: r.despachadoPor || r.regresadoPor || r.creadoPor || 'Matriz',
                             sucursal: `${r.origenNombre || 'Matriz'} → ${r.destinoNombre || v.sucursalNombre || 'Sucursal'}`,
                             extra: r.mensajero ? `Mensajero: ${r.mensajero}` : ''
@@ -848,7 +848,7 @@
                         eventos.push({
                             orden: 8,
                             fecha: fRecSuc,
-                            titulo: `7. Aceptado / Recibido en Sucursal (${r.folio || 'Ruta'})`,
+                            titulo: `Aceptado / Recibido en Sucursal (${r.folio || 'Ruta'})`,
                             quien: r.recibidoSucursalPor || r.recibidoPor || 'Encargado / Admin Sucursal',
                             sucursal: r.destinoNombre || v.sucursalNombre || 'Sucursal',
                             extra: ''
@@ -863,7 +863,7 @@
                     eventos.push({
                         orden: 5,
                         fecha: fAceptadoTaller,
-                        titulo: '4. Aceptado en Taller (Laboratorio Matriz)',
+                        titulo: 'Aceptado en Taller (Laboratorio Matriz)',
                         quien: ordenTaller.aceptadoMatrizPor || 'Taller / Matriz',
                         sucursal: 'Matriz',
                         extra: ''
@@ -874,7 +874,7 @@
                     eventos.push({
                         orden: 6,
                         fecha: fTerminadoTaller,
-                        titulo: '5. Marcado como TERMINADO en Taller',
+                        titulo: 'Marcado como TERMINADO en Taller',
                         quien: ordenTaller.terminadoPor || 'Taller / Matriz',
                         sucursal: 'Matriz',
                         extra: ''
@@ -889,6 +889,7 @@
             ];
 
             bitacoraExplicita.forEach(ev => {
+                if (ev.estado === 'Entregado') return;
                 eventos.push({
                     orden: ev.orden || 5,
                     fecha: ev.fechaHora || ev.fecha || '',
@@ -899,23 +900,22 @@
                 });
             });
 
-            const fechaEntrega = v.fechaHoraEntrega || v.fechaEntrega || v.entregadoEn || ordenTaller?.fechaHoraEntregaSucursal || ordenTaller?.fechaEntregaSucursal || '';
             const yaEntregado = estadoNotaVenta(v) === 'ENTREGADA';
             if (yaEntregado) {
                 eventos.push({
                     orden: 9,
-                    fecha: fechaEntrega || fechaInicio,
-                    titulo: '8. Marcado como ENTREGADO al cliente',
-                    quien: v.entregadoPor || ordenTaller?.entregadoPor || v.vendedor || 'Mostrador',
+                    fecha: v.fechaHoraEntrega,
+                    titulo: 'Entrega al cliente registrada',
+                    quien: v.entregadoPor || 'Sin usuario registrado',
                     sucursal: v.sucursalNombre || TALLER_MATRIZ.nombre,
-                    extra: ''
+                    extra: v.detalleEntrega || ''
                 });
             }
 
             eventos.sort((a, b) => {
-                const da = parseFechaHoraVenta(a.fecha)?.getTime() ?? 0;
-                const db = parseFechaHoraVenta(b.fecha)?.getTime() ?? 0;
-                if (da !== db) return da - db;
+                const da = parseFechaHoraVenta(a.fecha)?.getTime() ?? Infinity;
+                const db = parseFechaHoraVenta(b.fecha)?.getTime() ?? Infinity;
+                if (da !== db) return da < db ? -1 : 1;
                 return (a.orden || 0) - (b.orden || 0);
             });
 
@@ -1004,8 +1004,7 @@
                 const estado = estadoNotaVenta(v);
                 const sucNom = v.sucursalNombre || TALLER_MATRIZ.nombre;
                 const rutaVinculada = obtenerRutaVenta(v);
-                const ordenTaller = ordenesTallerDB.find(o => coincideConVenta(v, o)) || null;
-                const fechaEntrega = v.fechaHoraEntrega || v.fechaEntrega || v.entregadoEn || ordenTaller?.fechaHoraEntregaSucursal || ordenTaller?.fechaEntregaSucursal || ordenTaller?.fechaEntrega || '';
+                const fechaEntrega = estado === 'ENTREGADA' ? v.fechaHoraEntrega : v.fechaEntrega;
                 
                 if (estado !== 'CANCELADA') sumaTotal += totalVenta;
                 contador++;
@@ -1024,9 +1023,9 @@
                     : `<div class="text-[10px] text-slate-400 mt-0.5">Taller central: Matriz</div>`;
 
                 const fechaInicioTexto = fmtFechaSolo(parseFechaHoraVenta(v) || v.fecha);
-                const fechaEntregaHTML = fechaEntrega
-                    ? `<div class="text-[10px] font-bold text-betesda-green mt-0.5"><i class="fa-solid fa-flag-checkered mr-1"></i>Entrega: ${escapeHTML(fmtFechaSolo(fechaEntrega))}</div>`
-                    : `<div class="text-[10px] text-slate-400 mt-0.5">Entrega: Pendiente</div>`;
+                const etiquetaEntrega = estado === 'ENTREGADA' ? 'Entrega registrada' : 'Entrega programada';
+                const fechaEntregaTexto = fechaEntrega ? fmtFechaSolo(fechaEntrega) : estado === 'ENTREGADA' ? 'Fecha no registrada' : 'Pendiente';
+                const fechaEntregaHTML = `<div class="text-[10px] mt-0.5 ${fechaEntrega ? 'font-bold text-betesda-green' : 'text-slate-500'}">${etiquetaEntrega}: ${escapeHTML(fechaEntregaTexto)}</div>`;
 
                 tbody.innerHTML += `
                     <tr class="border-b hover:bg-betesda-softgreen ${estado === 'CANCELADA' ? 'opacity-60 bg-rose-50/50' : ''}">
@@ -1147,8 +1146,11 @@
                 : (saldoPendiente > 0 ? `Anticipo / Saldo ($${saldoPendiente.toFixed(2)})` : 'Pago completo');
 
             const fechaInicioTexto = fmtFechaHoraCompleta(parseFechaHoraVenta(v) || v.fecha);
-            const fechaEntregaRaw = v.fechaHoraEntrega || v.fechaEntrega || v.entregadoEn || ordenTaller?.fechaHoraEntregaSucursal || ordenTaller?.fechaEntregaSucursal || ordenTaller?.fechaEntrega || '';
-            const fechaEntregaTexto = fechaEntregaRaw ? fmtFechaHoraCompleta(fechaEntregaRaw) : 'Pendiente de entrega';
+            const entregada = estadoNotaVenta(v) === 'ENTREGADA';
+            const fechaEntregaRaw = entregada ? v.fechaHoraEntrega : v.fechaEntrega;
+            const fechaEntregaTexto = fechaEntregaRaw
+                ? (entregada ? fmtFechaHoraCompleta(fechaEntregaRaw) : fmtFechaSolo(fechaEntregaRaw))
+                : (entregada ? 'Fecha no registrada' : 'Pendiente de entrega');
 
             const rutaInfoHTML = rutaVinculada
                 ? `<div class="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2 rounded-2xl text-[11px] font-medium">
@@ -1162,12 +1164,12 @@
                 ? '$0.00 (Cancelada)'
                 : (saldoPendiente > 0 ? `$${saldoPendiente.toFixed(2)}` : '$0.00 (Liquidado)');
 
-            const bitacora = construirBitacoraCompleta(v, rutaVinculada, ordenTaller);
+            const bitacora = construirBitacoraCompleta(v, ordenTaller);
             const bitacoraHTML = bitacora.length > 0
-                ? bitacora.map(ev => `
+                ? bitacora.map((ev, index) => `
                     <div class="bg-slate-50 border border-betesda-lightgreen rounded-2xl p-3 flex flex-col gap-1">
                         <div class="flex justify-between items-start gap-2">
-                            <span class="font-bold text-slate-800">${escapeHTML(ev.titulo)}</span>
+                            <span class="font-bold text-slate-800">${index + 1}. ${escapeHTML(ev.titulo)}</span>
                             <span class="font-mono text-[10px] font-bold text-betesda-green shrink-0">${escapeHTML(fmtFechaHoraCompleta(ev.fecha))}</span>
                         </div>
                         <div class="text-[11px] text-slate-500">
@@ -1206,7 +1208,7 @@
                         <span class="font-bold text-slate-800">${escapeHTML(fechaInicioTexto)}</span>
                     </div>
                     <div>
-                        <span class="block text-[10px] text-slate-500 uppercase font-bold">Fecha de Entrega</span>
+                        <span class="block text-[10px] text-slate-500 uppercase font-bold">${entregada ? 'Entrega registrada' : 'Entrega programada'}</span>
                         <span class="font-bold ${fechaEntregaRaw ? 'text-betesda-green' : 'text-slate-500'}">${escapeHTML(fechaEntregaTexto)}</span>
                     </div>
                 </div>
