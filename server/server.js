@@ -1,5 +1,7 @@
 const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
+const { timeZone } = require('./helpers/operation-time');
+process.env.TZ = timeZone;
 
 const express = require('express');
 const helmet = require('helmet');
@@ -82,7 +84,7 @@ app.use('/api/admin-reports', adminReportsRouter);
 app.get('/api/health', async (req, res) => {
   try {
     const [rows] = await pool.query(
-      'SELECT DATABASE() AS base, COUNT(*) AS sucursales FROM sucursales'
+      'SELECT DATABASE() AS base, COUNT(*) AS sucursales, @@session.time_zone AS zona_sql FROM sucursales'
     );
     const [tables] = await pool.execute(`SELECT TABLE_NAME FROM information_schema.TABLES
       WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('venta_detalle_recetas','venta_devoluciones_bancarias','ruta_eventos','estado_modulo')`);
@@ -108,6 +110,8 @@ app.get('/api/health', async (req, res) => {
       ok: true,
       base: rows[0].base,
       sucursales: Number(rows[0].sucursales),
+      zonaHorariaOperacion: timeZone,
+      zonaHorariaSql: rows[0].zona_sql,
       persistenciaRelacional: pending.length === 0,
       migracionesPendientes: pending
     });

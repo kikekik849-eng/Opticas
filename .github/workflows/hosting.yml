@@ -1,0 +1,39 @@
+name: Compatibilidad con Hostinger
+
+on:
+  pull_request:
+    branches: [desarrollo-pruebas, main]
+  push:
+    branches: [desarrollo-pruebas]
+  workflow_dispatch:
+
+jobs:
+  hosting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Iniciar MariaDB de pruebas en UTC
+        run: |
+          docker run -d --name opticas-mariadb -p 127.0.0.1:3307:3306 \
+            -e MARIADB_ROOT_PASSWORD=prueba-local -e TZ=UTC mariadb:12.3.4 \
+            --default-time-zone=+00:00 --sql-mode=NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION
+          for attempt in {1..35}; do
+            if docker exec opticas-mariadb healthcheck.sh --connect --innodb_initialized; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs opticas-mariadb
+          exit 1
+      - run: npm run test:hosting
+        env:
+          OPTICAS_TEST_DB_PORT: 3307
+          OPTICAS_TEST_DB_USER: root
+          OPTICAS_TEST_DB_PASSWORD: prueba-local

@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../db');
 const { requireAuth, requireModule } = require('../middleware/auth');
+const { operationDateTime } = require('../helpers/operation-time');
 
 const router = express.Router();
 router.use(requireAuth, requireModule('ventas.html'));
@@ -314,16 +315,17 @@ router.post('/expenses', async (req, res, next) => {
     }
     const movementId = await insertMovement(connection, { cashId, closeId, type: 'SALIDA', concept: `Gasto: ${concept}`,
       method: 'Efectivo', amount: rounded, refType: 'GASTO', userId: req.authUser.id, notes });
+    const expenseTime = operationDateTime();
     const [inserted] = await connection.execute(
-      'INSERT INTO gastos (sucursal_id,caja_movimiento_id,usuario_id,fecha,concepto,monto,observaciones) VALUES (?,?,?,NOW(),?,?,?)',
-      [branchId, movementId, req.authUser.id, concept, rounded, notes || null]
+      'INSERT INTO gastos (sucursal_id,caja_movimiento_id,usuario_id,fecha,concepto,monto,observaciones) VALUES (?,?,?,?,?,?,?)',
+      [branchId, movementId, req.authUser.id, expenseTime.dateTime, concept, rounded, notes || null]
     );
     await connection.execute('INSERT INTO auditoria_eventos (sucursal_id,usuario_id,accion,detalle) VALUES (?,?,?,?)',
       [branchId, req.authUser.id, 'Gasto registrado', `Registró gasto ${concept} por $${rounded.toFixed(2)}.`]);
     await connection.commit();
     res.status(201).json({ ok: true, gasto: { id: String(inserted.insertId), sucursalId: branchId, sucursalNombre: branch.nombre,
-      fecha: new Date().toISOString().slice(0, 10), hora: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
-      usuario: req.authUser.usuario, concepto, monto: rounded, observaciones: notes } });
+      fecha: expenseTime.date, hora: expenseTime.time,
+      usuario: req.authUser.usuario, concepto: concept, monto: rounded, observaciones: notes } });
   } catch (error) { await connection.rollback(); next(error); } finally { connection.release(); }
 });
 
@@ -349,9 +351,10 @@ router.post('/withdrawals', async (req, res, next) => {
     }
     const movementId = await insertMovement(connection, { cashId, closeId, type: 'SALIDA', concept: 'Retiro de efectivo',
       method: 'Efectivo', amount: rounded, refType: 'RETIRO', userId: req.authUser.id, notes: reason });
+    const withdrawalTime = operationDateTime();
     const [inserted] = await connection.execute(
-      'INSERT INTO retiros_caja (sucursal_id,caja_movimiento_id,fecha,monto,realizado_por,autorizado_por,observaciones) VALUES (?,?,NOW(),?,?,?,?)',
-      [branchId, movementId, rounded, doneBy, approvedBy, reason]
+      'INSERT INTO retiros_caja (sucursal_id,caja_movimiento_id,fecha,monto,realizado_por,autorizado_por,observaciones) VALUES (?,?,?,?,?,?,?)',
+      [branchId, movementId, withdrawalTime.dateTime, rounded, doneBy, approvedBy, reason]
     );
     const folio = `RET-${String(inserted.insertId).padStart(5, '0')}`;
     await connection.execute('UPDATE retiros_caja SET folio=? WHERE id=?', [folio, inserted.insertId]);
@@ -359,8 +362,8 @@ router.post('/withdrawals', async (req, res, next) => {
       [branchId, req.authUser.id, 'Retiro de caja registrado', `Registró retiro ${folio} por $${rounded.toFixed(2)}.`]);
     await connection.commit();
     res.status(201).json({ ok: true, retiro: { id: String(inserted.insertId), folio, sucursalId: branchId,
-      sucursalNombre: branch.nombre, fecha: new Date().toISOString().slice(0, 10),
-      hora: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }), metodo: 'Efectivo',
+      sucursalNombre: branch.nombre, fecha: withdrawalTime.date,
+      hora: withdrawalTime.time, metodo: 'Efectivo',
       monto: rounded, realizadoPor: doneBy, autorizadoPor: approvedBy, motivo: reason, registradoPorUsuario: req.authUser.usuario } });
   } catch (error) { await connection.rollback(); next(error); } finally { connection.release(); }
 });
@@ -370,7 +373,7 @@ router.post('/closures', async (req, res, next) => {
   const notes = typeof req.body?.observaciones === 'string' ? req.body.observaciones.trim() : '';
   const automatic = req.body?.tipoRegistro === 'SISTEMA';
   const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.fechaOperacion || '')
-    ? req.body.fechaOperacion : new Date().toISOString().slice(0, 10);
+    ? req.body.fechaOperacion : operationDateTime().date;
   const closureMarker = automatic ? `CIERRE_SISTEMA:${targetDate}` : null;
   const connection = await pool.getConnection();
   try {

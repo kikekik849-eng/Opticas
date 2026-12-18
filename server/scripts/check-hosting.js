@@ -1,0 +1,162 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { randomBytes } = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
+const mysql = require('mysql2/promise');
+const bcrypt = require('bcryptjs');
+const { operationDateTime } = require('../helpers/operation-time');
+
+const sqlPort = Number(process.env.OPTICAS_TEST_DB_PORT || 3307);
+const appPort = Number(process.env.OPTICAS_TEST_APP_PORT || 3317);
+const user = process.env.OPTICAS_TEST_DB_USER;
+const password = process.env.OPTICAS_TEST_DB_PASSWORD;
+const database = 'opticas_test_' + randomBytes(6).toString('hex');
+
+async function prepareDatabase(connection, loginPassword) {
+  const snapshot = fs.readFileSync(path.join(__dirname, 'dump-opticas_app-202612172003.sql'), 'utf8');
+  // El respaldo aporta el DDL. Las filas de clientes, usuarios y ventas no se importan.
+  const definitions = snapshot.match(/^CREATE TABLE [^\r\n]+[\s\S]*?^\) ENGINE=[^;]+;/gm);
+  assert.ok(definitions?.length, 'El respaldo no contiene definiciones de tablas.');
+  await connection.query('USE ??', [database]);
+  await connection.query('SET FOREIGN_KEY_CHECKS=0');
+  for (const definition of definitions) await connection.query(definition);
+  await connection.query('SET FOREIGN_KEY_CHECKS=1');
+
+  await connection.query("INSERT INTO roles (id,nombre) VALUES (1,'Administrador de prueba')");
+  await connection.execute("INSERT INTO usuarios (id,usuario,password_hash,rol_id,acceso_global_sucursales) VALUES (1,'prueba',?,1,1)",
+    [await bcrypt.hash(loginPassword, 4)]);
+  await connection.query(`INSERT INTO modulos (codigo,nombre,archivo) VALUES
+    ('ventas','Ventas','ventas.html'),('taller','Taller','taller.html'),
+    ('rutas','Rutas','rutas.html'),('historial','Historial','historial.html')`);
+  await connection.query('INSERT INTO usuarios_modulos (usuario_id,modulo_id) SELECT 1,id FROM modulos');
+  await connection.query(`INSERT INTO sucursales (id,clave,nombre,es_matriz,prefijo_nota) VALUES
+    ('TEST-MATRIZ','MATRIZ','Matriz de prueba',1,'M-'),('TEST-SUC','SUC','Sucursal de prueba',0,'S-')`);
+  const [article] = await connection.query("INSERT INTO articulos (tipo,nombre) VALUES ('MICA','Mica de prueba')");
+  await connection.execute('INSERT INTO catalogo_micas (articulo_id,precio_linea) VALUES (?,100)', [article.insertId]);
+  return article.insertId;
+}
+
+async function verifyHttp(articleId, loginPassword) {
+  let cookie = '';
+  async function api(endpoint, { method = 'GET', body, expected = 200 } = {}) {
+    const response = await fetch(`http://127.0.0.1:${appPort}/api${endpoint}`, {
+      method, headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(5000)
+    });
+    const data = await response.json();
+    assert.equal(response.status, expected, `${method} ${endpoint}: ${data.error || response.status}`);
+    assert.equal(data.ok, true);
+    if (response.headers.has('set-cookie')) cookie = response.headers.getSetCookie()[0].split(';')[0];
+    return data;
+  }
+
+  const health = await api('/health');
+  assert.equal(health.base, database);
+  assert.deepEqual(health.migracionesPendientes, []);
+  assert.equal(health.zonaHorariaSql, '-06:00');
+  await api('/auth/login', { method: 'POST', body: { username: 'prueba', password: loginPassword } });
+  await api('/auth/me');
+
+  const items = [];
+  for (let index = 0; index < 3; index++) {
+    const before = operationDateTime().date;
+    const { venta } = await api('/sales', { method: 'POST', expected: 201, body: {
+      sucursalId: 'TEST-SUC', montoCobradoAhora: 100, metodoPago: 'Efectivo',
+      items: [{ articuloId: articleId, tipo: 'MICA', nombre: 'Mica de prueba', cantidad: 1, precio: 100,
+        rx: { tipoArmazon: 'Armazón de línea', od: { esf: '2.25' } } }]
+    } });
+    assert.ok([before, operationDateTime().date].includes(venta.fecha), 'El ticket debe usar el día de México.');
+    items.push({ codigo: venta.folio, sucursalId: 'TEST-SUC', descripcion: 'Nota de prueba', tipo: 'Trabajo RX', cantidad: 1 });
+  }
+  const started = Date.now();
+  const { ruta: outbound } = await api('/routes', { method: 'POST', expected: 201, body: {
+    tipo: 'Envío RX a Taller Matriz', origenId: 'TEST-SUC', destinoId: 'TEST-MATRIZ',
+    mensajero: 'Prueba', estatus: 'En Ruta', items
+  } });
+  assert.equal(outbound.items.length, 3);
+  const routeTime = Date.parse(outbound.fechaCreacionISO + '-06:00');
+  assert.ok(routeTime >= started - 1000 && routeTime <= Date.now(), 'La ruta debe usar la hora de México.');
+  await api(`/routes/${outbound.id}/status`, { method: 'PATCH', body: { estatus: 'Recibido' } });
+  const { ordenes } = await api('/workshop');
+  for (const item of items) {
+    const order = ordenes.find(order => order.nota === item.codigo);
+    assert.equal(order.recibidoEnMatriz, true);
+    for (const estado of ['En Taller', 'En Espera']) {
+      await api(`/workshop/${order.id}/estado`, { method: 'PATCH', body: { estado } });
+    }
+  }
+  const { ruta: inbound } = await api('/routes', { method: 'POST', expected: 201, body: {
+    tipo: 'Retorno Trabajo Terminado', origenId: 'TEST-MATRIZ', destinoId: 'TEST-SUC',
+    mensajero: 'Prueba', estatus: 'Preparando', items
+  } });
+  for (const estatus of ['En Ruta', 'Recibido']) {
+    await api(`/routes/${inbound.id}/status`, { method: 'PATCH', body: { estatus } });
+  }
+  const { ventas } = await api('/sales?sucursalId=TEST-SUC');
+  assert.equal(ventas.filter(sale => sale.estadoRuta === 'RECIBIDO_EN_SUCURSAL').length, 3);
+  await api(`/sales/${ventas[0].id}/workshop-status`, { method: 'PUT', body: { estado: 'Entregado' } });
+  const { rutas } = await api('/history');
+  assert.ok(rutas.some(route => route.folio === inbound.folio));
+  const cash = { sucursalId: 'TEST-SUC', monto: 10 };
+  const beforeCash = operationDateTime().date;
+  const { gasto } = await api('/cash/expenses', { method: 'POST', expected: 201, body: { ...cash, concepto: 'Gasto ficticio' } });
+  assert.equal(gasto.concepto, 'Gasto ficticio');
+  const { retiro } = await api('/cash/withdrawals', { method: 'POST', expected: 201, body: {
+    ...cash, realizadoPor: 'Prueba', autorizadoPor: 'Prueba', motivo: 'Retiro ficticio'
+  } });
+  const allowedDates = [beforeCash, operationDateTime().date];
+  assert.ok(allowedDates.includes(gasto.fecha) && allowedDates.includes(retiro.fecha));
+}
+
+async function main() {
+  assert.equal(process.versions.node.split('.')[0], '22', 'Usa Node 22 para esta comprobación.');
+  assert.ok(user && password, 'Configura OPTICAS_TEST_DB_USER y OPTICAS_TEST_DB_PASSWORD para una instancia MariaDB de prueba en 127.0.0.1.');
+  assert.notEqual(sqlPort, 3306, 'Usa un puerto distinto del puerto habitual de la base local.');
+  assert.deepEqual(operationDateTime(new Date('2026-12-19T02:10:00Z')), {
+    dateTime: '2026-12-18 20:10:00', date: '2026-12-18', time: '20:10'
+  });
+  const connection = await mysql.createConnection({ host: '127.0.0.1', port: sqlPort, user, password });
+  let server;
+  let created = false;
+  let output = '';
+  try {
+    const [[engine]] = await connection.query('SELECT VERSION() AS version');
+    assert.match(engine.version, /MariaDB/i, 'La prueba debe ejecutarse contra MariaDB.');
+    await connection.query('CREATE DATABASE ?? CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci', [database]);
+    created = true;
+    const loginPassword = randomBytes(16).toString('hex');
+    const articleId = await prepareDatabase(connection, loginPassword);
+    server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+      env: { ...process.env, NODE_ENV: 'test', PORT: String(appPort), COOKIE_SECURE: 'false',
+        DB_HOST: '127.0.0.1', DB_PORT: String(sqlPort), DB_USER: user, DB_PASSWORD: password,
+        DB_NAME: database, SESSION_SECRET: randomBytes(32).toString('hex'), TZ: 'UTC' },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { output += chunk; });
+    for (let attempt = 0; !output.includes(`Servidor iniciado en http://127.0.0.1:${appPort}`); attempt++) {
+      assert.ok(attempt < 50 && server.exitCode === null, 'La aplicación de prueba no arrancó.');
+      await delay(100);
+    }
+    await verifyHttp(articleId, loginPassword);
+    console.log(`Node ${process.versions.node}, MariaDB ${engine.version}: sesión, ventas, Taller, rutas, caja e historial verificados.`);
+  } catch (error) {
+    if (output) console.error(output);
+    throw error;
+  } finally {
+    if (server?.pid && server.exitCode === null && server.signalCode === null) {
+      const stopped = once(server, 'exit');
+      server.kill();
+      await stopped;
+    }
+    try {
+      if (created) await connection.query('DROP DATABASE ??', [database]);
+    } finally {
+      await connection.end();
+    }
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

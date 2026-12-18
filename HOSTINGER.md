@@ -54,6 +54,16 @@ Después de configurar/importar MySQL, reinicia o vuelve a implementar la aplica
 4. Prueba iniciar sesión, recargar, consultar un módulo permitido y cerrar sesión usando HTTPS.
 5. Valida altas y consultas en la base con datos de prueba antes del uso real.
 
+## Comprobación de compatibilidad
+
+Usa Node 22, indicado en `.nvmrc`. El flujo **Compatibilidad con Hostinger** de GitHub Actions ejecuta `npm run build` y `npm run test:hosting` en las solicitudes de cambios hacia `desarrollo-pruebas` o `main` y al subir cambios a `desarrollo-pruebas`. También se puede ejecutar manualmente.
+
+La prueba usa MariaDB 12.3.4 con la zona del servidor en UTC y crea un esquema temporal con datos ficticios. Verifica el inicio de sesión, tres ventas con receta, el envío a Matriz, la terminación en Taller, el retorno, la entrega, caja y el historial. El comando local necesita una instancia dedicada de MariaDB en `127.0.0.1`, un puerto distinto de 3306 y las variables `OPTICAS_TEST_DB_USER`, `OPTICAS_TEST_DB_PASSWORD` y, si el puerto es distinto de 3307, `OPTICAS_TEST_DB_PORT`.
+
+Con la implementación automática activa, un push directo a `desarrollo-pruebas` puede disparar Hostinger sin esperar a GitHub Actions. Ejecuta la prueba antes de ese push o deja que pase en la solicitud de cambios antes de fusionarla.
+
+Node y las conexiones SQL de la aplicación usan la hora de operación de Ciudad de México para los registros nuevos. La configuración de sesión de SQL no requiere modificar la zona global de Hostinger ni convertir las fechas históricas.
+
 No uses --watch en producción. Hostinger administra el proceso y los reinicios.
 HTTPS termina en el proxy del proveedor; Express confía en un proxy y utiliza cookies seguras en producción.
 Si hay otro proxy adicional, revisa trust proxy antes de usarlo.
