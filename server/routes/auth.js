@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { rateLimit } = require('express-rate-limit');
 const pool = require('../db');
+const { modulosDelUsuario } = require('../helpers/module-access');
 
 const router = express.Router();
 
@@ -32,14 +33,7 @@ async function cargarPerfil(usuarioId) {
 
   const usuario = usuarios[0];
 
-  const [modulos] = await pool.execute(
-  `SELECT m.codigo, m.nombre, m.archivo
-   FROM usuarios_modulos AS um
-   JOIN modulos AS m ON m.id = um.modulo_id
-   WHERE um.usuario_id = ?
-   ORDER BY m.id`,
-  [usuarioId]
-);
+  const modulos = await modulosDelUsuario(usuarioId);
 
   let sucursales;
 
@@ -87,7 +81,7 @@ async function cargarPerfil(usuarioId) {
       horario: sucursal.horario || '',
       prefijoNota: sucursal.prefijo_nota || 'NOTA'
     })),
-    modulos: modulos.map((modulo) => modulo.archivo)
+    modulos
   };
 }
 
@@ -145,17 +139,22 @@ router.post('/login', limitarIntentosLogin, async (req, res, next) => {
       return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
     }
 
-    await regenerarSesion(req);
-    req.session.userId = Number(cuenta.id);
-    await guardarSesion(req);
-
     const perfil = await cargarPerfil(cuenta.id);
 
     if (!perfil) {
       return res.status(401).json({ error: 'La cuenta está desactivada.' });
     }
+    if (!perfil.modulos.length) {
+      return res.status(403).json({ error: 'Tu usuario no tiene módulos disponibles. Pide al administrador que revise tus permisos.' });
+    }
 
-    res.json({ ok: true, user: perfil });
+    await regenerarSesion(req);
+    req.session.userId = Number(cuenta.id);
+    await guardarSesion(req);
+
+    const solicitado = typeof req.body?.modulo === 'string' ? req.body.modulo.toLowerCase() : '';
+    const moduloInicio = perfil.modulos.includes(solicitado) ? solicitado : perfil.modulos[0];
+    res.json({ ok: true, user: perfil, moduloInicio });
   } catch (error) {
     next(error);
   }

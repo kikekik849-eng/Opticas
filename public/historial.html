@@ -42,6 +42,7 @@
  #sidebar:not([class~="md:w-64"])>div:first-child,#sidebar:not([class~="md:w-64"]) a[data-module] span{display:none}
 }
 </style>
+    <script src="/sesion-modulo.js" defer></script>
 </head>
 <body class="bg-betesda-softgreen text-betesda-charcoal min-h-screen flex flex-col overflow-hidden">
 
@@ -550,12 +551,6 @@
             });
         }
 
-        async function handleLogin() {
-            try {
-                await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: document.getElementById('loginUser').value.trim(), password: document.getElementById('loginPass').value }) });
-                await checkSession();
-            } catch (error) { alert(error.message); }
-        }
 
         async function logout() { try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) { } currentUser = null; checkSession(); }
 

@@ -34,6 +34,11 @@ async function prepareDatabase(connection, loginPassword) {
   await connection.query('INSERT INTO usuarios_modulos (usuario_id,modulo_id) SELECT 1,id FROM modulos');
   await connection.query(`INSERT INTO sucursales (id,clave,nombre,es_matriz,prefijo_nota) VALUES
     ('TEST-MATRIZ','MATRIZ','Matriz de prueba',1,'M-'),('TEST-SUC','SUC','Sucursal de prueba',0,'S-')`);
+  const loginHash = await bcrypt.hash(loginPassword, 4);
+  await connection.execute(`INSERT INTO usuarios (id,usuario,password_hash,rol_id)
+    VALUES (2,'solo-rutas',?,1),(3,'sin-modulos',?,1)`, [loginHash, loginHash]);
+  await connection.query("INSERT INTO usuarios_sucursales (usuario_id,sucursal_id) VALUES (2,'TEST-SUC')");
+  await connection.query("INSERT INTO usuarios_modulos (usuario_id,modulo_id) SELECT 2,id FROM modulos WHERE archivo='rutas.html'");
   const [article] = await connection.query("INSERT INTO articulos (tipo,nombre) VALUES ('MICA','Mica de prueba')");
   await connection.execute('INSERT INTO catalogo_micas (articulo_id,precio_linea) VALUES (?,100)', [article.insertId]);
   return article.insertId;
@@ -140,6 +145,40 @@ async function verifyHttp(connection, articleId, loginPassword) {
   assert.deepEqual(restricted.ventas.map(sale => sale.sucursalId), ['TEST-SUC']);
 }
 
+async function verifyModuleAccess(loginPassword) {
+  const base = `http://127.0.0.1:${appPort}`;
+  const login = (username, modulo) => fetch(base + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password: loginPassword, modulo }), signal: AbortSignal.timeout(5000)
+  });
+  const form = await fetch(base + '/index.html');
+  assert.equal(form.status, 200);
+  assert.match(await form.text(), /\/sesion-modulo\.js/);
+
+  const response = await login('solo-rutas', 'index.html');
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).moduloInicio, 'rutas.html');
+  const cookie = response.headers.getSetCookie()[0].split(';')[0];
+  const options = { headers: { Cookie: cookie }, redirect: 'manual' };
+  for (const page of ['/index.html', '/loggin.html']) {
+    const forbiddenPage = await fetch(base + page, options);
+    assert.equal(forbiddenPage.status, 302);
+    assert.equal(forbiddenPage.headers.get('location'), '/rutas.html');
+    assert.match(forbiddenPage.headers.get('cache-control'), /no-store/);
+  }
+  const allowedPage = await fetch(base + '/rutas.html', options);
+  assert.equal(allowedPage.status, 200);
+  assert.match(allowedPage.headers.get('cache-control'), /no-store/);
+  await allowedPage.text();
+  assert.equal((await fetch(base + '/api/routes', options)).status, 200);
+  assert.equal((await fetch(base + '/api/products', options)).status, 403);
+
+  const noModules = await login('sin-modulos', 'index.html');
+  assert.equal(noModules.status, 403);
+  assert.equal(noModules.headers.getSetCookie().length, 0);
+  assert.match((await noModules.json()).error, /no tiene módulos/i);
+}
+
 async function main() {
   assert.equal(process.versions.node.split('.')[0], '22', 'Usa Node 22 para esta comprobación.');
   assert.ok(user && password, 'Configura OPTICAS_TEST_DB_USER y OPTICAS_TEST_DB_PASSWORD para una instancia MariaDB de prueba en 127.0.0.1.');
@@ -169,8 +208,9 @@ async function main() {
       assert.ok(attempt < 50 && server.exitCode === null, 'La aplicación de prueba no arrancó.');
       await delay(100);
     }
+    await verifyModuleAccess(loginPassword);
     await verifyHttp(connection, articleId, loginPassword);
-    console.log(`Node ${process.versions.node}, MariaDB ${engine.version}: sesión, ventas, Taller, rutas, caja e historial verificados.`);
+    console.log(`Node ${process.versions.node}, MariaDB ${engine.version}: sesión, redirección por permisos, ventas, Taller, rutas, caja e historial verificados.`);
   } catch (error) {
     if (output) console.error(output);
     throw error;

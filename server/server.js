@@ -25,6 +25,7 @@ const labelsRouter = require('./routes/labels');
 const historyRouter = require('./routes/history');
 const workshopRouter = require('./routes/workshop');
 const adminReportsRouter = require('./routes/admin-reports');
+const { validarPaginaModulo } = require('./helpers/module-access');
 
 if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
   throw new Error('SESSION_SECRET no está configurada o es demasiado corta.');
@@ -129,7 +130,7 @@ app.get('/', (req, res) => {
   res.redirect('/loggin.html');
 });
 
-app.use(express.static(publicDir));
+app.use(validarPaginaModulo, express.static(publicDir, { index: false }));
 
 app.use((error, req, res, next) => {
   console.error('Error del servidor:', req.method, req.path, error.code, error.message);
