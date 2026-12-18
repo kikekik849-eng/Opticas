@@ -25,7 +25,7 @@ async function prepareDatabase(connection, loginPassword) {
   for (const definition of definitions) await connection.query(definition);
   await connection.query('SET FOREIGN_KEY_CHECKS=1');
 
-  await connection.query("INSERT INTO roles (id,nombre) VALUES (1,'Administrador de prueba')");
+  await connection.query("INSERT INTO roles (id,nombre) VALUES (1,'Administrador de prueba'),(2,'Encargado de sucursal')");
   await connection.execute("INSERT INTO usuarios (id,usuario,password_hash,rol_id,acceso_global_sucursales) VALUES (1,'prueba',?,1,1)",
     [await bcrypt.hash(loginPassword, 4)]);
   await connection.query(`INSERT INTO modulos (codigo,nombre,archivo) VALUES
@@ -33,12 +33,13 @@ async function prepareDatabase(connection, loginPassword) {
     ('rutas','Rutas','rutas.html'),('historial','Historial','historial.html')`);
   await connection.query('INSERT INTO usuarios_modulos (usuario_id,modulo_id) SELECT 1,id FROM modulos');
   await connection.query(`INSERT INTO sucursales (id,clave,nombre,es_matriz,prefijo_nota) VALUES
-    ('TEST-MATRIZ','MATRIZ','Matriz de prueba',1,'M-'),('TEST-SUC','SUC','Sucursal de prueba',0,'S-')`);
+    ('TEST-MATRIZ','MATRIZ','Matriz de prueba',1,'M-'),('TEST-SUC','SUC','Sucursal de prueba',0,'S-'),
+    ('TEST-OTRA','OTRA','Otra sucursal de prueba',0,'O-')`);
   const loginHash = await bcrypt.hash(loginPassword, 4);
   await connection.execute(`INSERT INTO usuarios (id,usuario,password_hash,rol_id)
-    VALUES (2,'solo-rutas',?,1),(3,'sin-modulos',?,1)`, [loginHash, loginHash]);
-  await connection.query("INSERT INTO usuarios_sucursales (usuario_id,sucursal_id) VALUES (2,'TEST-SUC')");
-  await connection.query("INSERT INTO usuarios_modulos (usuario_id,modulo_id) SELECT 2,id FROM modulos WHERE archivo='rutas.html'");
+    VALUES (2,'solo-rutas',?,1),(3,'sin-modulos',?,1),(4,'encargado-matriz',?,2)`, [loginHash, loginHash, loginHash]);
+  await connection.query("INSERT INTO usuarios_sucursales (usuario_id,sucursal_id) VALUES (2,'TEST-SUC'),(4,'TEST-MATRIZ')");
+  await connection.query("INSERT INTO usuarios_modulos (usuario_id,modulo_id) SELECT u.id,m.id FROM usuarios u JOIN modulos m ON m.archivo='rutas.html' WHERE u.id IN (2,4)");
   const [article] = await connection.query("INSERT INTO articulos (tipo,nombre) VALUES ('MICA','Mica de prueba')");
   await connection.execute('INSERT INTO catalogo_micas (articulo_id,precio_linea) VALUES (?,100)', [article.insertId]);
   return article.insertId;
@@ -53,7 +54,7 @@ async function verifyHttp(connection, articleId, loginPassword) {
     });
     const data = await response.json();
     assert.equal(response.status, expected, `${method} ${endpoint}: ${data.error || response.status}`);
-    assert.equal(data.ok, true);
+    if (expected < 400) assert.equal(data.ok, true);
     if (response.headers.has('set-cookie')) cookie = response.headers.getSetCookie()[0].split(';')[0];
     return data;
   }
@@ -93,13 +94,35 @@ async function verifyHttp(connection, articleId, loginPassword) {
       await api(`/workshop/${order.id}/estado`, { method: 'PATCH', body: { estado } });
     }
   }
-  const { ruta: inbound } = await api('/routes', { method: 'POST', expected: 201, body: {
+  await connection.query(`INSERT INTO ventas (folio,sucursal_id,estado,estado_taller,estado_ruta,requiere_flujo_taller) VALUES
+    ('OTRA-TERMINADA','TEST-OTRA','PAGADA','Listo para Entrega',NULL,1),
+    ('OTRA-PENDIENTE','TEST-OTRA','PAGADA','En Taller',NULL,1),
+    ('OTRA-CANCELADA','TEST-OTRA','CANCELADA','Listo para Entrega',NULL,1),
+    ('OTRA-RECIBIDA','TEST-OTRA','PAGADA','Listo para Entrega','RECIBIDO_EN_SUCURSAL',1)`);
+  const globalCookie = cookie;
+  cookie = '';
+  const returnsUrl = destination => '/routes/returns?' + new URLSearchParams({
+    origenId: 'TEST-MATRIZ', destinoId: destination
+  });
+  await api('/auth/login', { method: 'POST', body: { username: 'solo-rutas', password: loginPassword } });
+  await api(returnsUrl('TEST-SUC'), { expected: 403 });
+  await api('/auth/login', { method: 'POST', body: { username: 'encargado-matriz', password: loginPassword } });
+  const available = await api(returnsUrl('TEST-SUC'));
+  assert.deepEqual(available.notas.map(note => note.folio).sort(), items.map(item => item.codigo).sort());
+  const otherBranch = await api(returnsUrl('TEST-OTRA'));
+  assert.deepEqual(otherBranch.notas.map(note => note.folio), ['OTRA-TERMINADA']);
+  assert.equal((await api('/routes/sales')).ventas.some(sale => sale.sucursalId === 'TEST-OTRA'), false);
+  const returnPayload = {
     tipo: 'Retorno Trabajo Terminado', origenId: 'TEST-MATRIZ', destinoId: 'TEST-SUC',
     mensajero: 'Prueba', estatus: 'Preparando', items
-  } });
-  for (const estatus of ['En Ruta', 'Recibido']) {
-    await api(`/routes/${inbound.id}/status`, { method: 'PATCH', body: { estatus } });
-  }
+  };
+  await api('/routes', { method: 'POST', expected: 400, body: { ...returnPayload, destinoId: 'TEST-OTRA' } });
+  const { ruta: inbound } = await api('/routes', { method: 'POST', expected: 201, body: returnPayload });
+  assert.deepEqual((await api(returnsUrl('TEST-SUC'))).notas, []);
+  await api(`/routes/${inbound.id}/status`, { method: 'PATCH', body: { estatus: 'En Ruta' } });
+  await api(`/routes/${inbound.id}/status`, { method: 'PATCH', expected: 403, body: { estatus: 'Recibido' } });
+  cookie = globalCookie;
+  await api(`/routes/${inbound.id}/status`, { method: 'PATCH', body: { estatus: 'Recibido' } });
   const { ventas } = await api('/sales?sucursalId=TEST-SUC');
   assert.equal(ventas.filter(sale => sale.estadoRuta === 'RECIBIDO_EN_SUCURSAL').length, 3);
   await api(`/sales/${ventas[0].id}/workshop-status`, { method: 'PUT', body: { estado: 'Entregado' } });

@@ -488,11 +488,10 @@
             esMatriz: true
         };
 
-        let existenciasDB = [];
         let ventasDB = [];
-        let ordenesTallerDB = [];
         let opcionesCompletasRuta = [];
         let notasDisponiblesRuta = [];
+        let cargaOpcionesRuta = 0;
 
         function escapeHTML(str) {
             return String(str ?? '')
@@ -555,12 +554,6 @@
             detectarTrabajosRXPendientes(false);
             actualizarEstadisticasRutas();
             renderRutas();
-        }
-
-        async function cargarStockRuta(branchId) {
-            if (!branchId) { existenciasDB = []; return; }
-            try { existenciasDB = (await apiRequest(`/api/inventory/stock?sucursalId=${encodeURIComponent(branchId)}`)).existencias || []; }
-            catch (error) { existenciasDB = []; showToast(error.message, 'error'); }
         }
 
         // Alcance multi-sucursal (NO otorga automáticamente todos los módulos)
@@ -658,6 +651,10 @@
 
         function inicializarBaseSucursales() {
             if (!sucursalesDB.some(s => s.id === sucursalActivaId)) sucursalActivaId = sucursalesDB[0]?.id || '';
+        }
+
+        function obtenerMatrizRuta() {
+            return sucursalesDB.find(sucursal => sucursal.esMatriz && sucursal.estatus === 'Activa')?.id || 'SUC-001';
         }
 
         function startSidebarTimer() {
@@ -913,7 +910,7 @@
             abrirModalNuevaRuta();
             document.getElementById('rutaTipo').value = 'Envío RX a Taller Matriz';
             document.getElementById('rutaOrigen').value = origenId;
-            document.getElementById('rutaDestino').value = 'SUC-001';
+            document.getElementById('rutaDestino').value = obtenerMatrizRuta();
             document.getElementById('rutaPrioridad').value = 'Urgente';
 
             const cliente = venta ? (venta.cliente || venta.paciente || 'Cliente') : 'Paciente';
@@ -925,7 +922,7 @@
                 tipo: 'Trabajo RX'
             }];
             renderTablaItemsNuevaRuta();
-            cargarOpcionesArticulosRuta();
+            ajustarPorTipoRuta();
         }
 
         function actualizarEstadisticasRutas() {
@@ -1149,6 +1146,7 @@
 
             const puedeCambiarOrigen = !currentUser || tieneAccesoGlobalSucursales(currentUser);
             const sucEfectiva = obtenerSucursalEfectivaUsuario(currentUser);
+            const matriz = obtenerMatrizRuta();
             const origenesDisponibles = puedeCambiarOrigen
                 ? sucursalesDB.filter(s => s.estatus === 'Activa' || s.id === sucEfectiva)
                 : sucursalesDB.filter(s => s.id === sucEfectiva);
@@ -1166,7 +1164,7 @@
                 const optD = document.createElement('option');
                 optD.value = s.id;
                 optD.textContent = `${s.clave} - ${s.nombre}`;
-                if (s.id === 'SUC-001' && sucEfectiva !== 'SUC-001') optD.selected = true;
+                if (s.id === matriz && sucEfectiva !== matriz) optD.selected = true;
                 selDestino.appendChild(optD);
             });
 
@@ -1175,8 +1173,11 @@
             document.getElementById('rutaPrioridad').value = 'Normal';
             document.getElementById('rutaEstatusInicial').value = 'Preparando';
 
+            const tipo = document.getElementById('rutaTipo');
+            if (!puedeCambiarOrigen && sucEfectiva === matriz && tipo.value === 'Envío RX a Taller Matriz') {
+                tipo.value = 'Retorno Trabajo Terminado';
+            }
             ajustarPorTipoRuta();
-            cargarOpcionesArticulosRuta();
             document.getElementById('modalNuevaRuta').classList.remove('hidden');
         }
 
@@ -1190,22 +1191,24 @@
             const selOrigen = document.getElementById('rutaOrigen');
             const selDestino = document.getElementById('rutaDestino');
             const puedeCambiarOrigen = !currentUser || tieneAccesoGlobalSucursales(currentUser);
+            const matriz = obtenerMatrizRuta();
+            const esRetorno = tipo === 'Retorno Trabajo Terminado';
+            selOrigen.disabled = !puedeCambiarOrigen || esRetorno;
+            for (const opcion of selDestino.options) opcion.disabled = esRetorno && opcion.value === matriz;
             avisoMovimiento?.classList.toggle('hidden', tipo !== 'Traspaso de Inventario');
             avisoMovimiento?.classList.toggle('flex', tipo === 'Traspaso de Inventario');
 
             if (tipo === 'Envío RX a Taller Matriz') {
-                selDestino.value = 'SUC-001';
-                if (puedeCambiarOrigen && selOrigen.value === 'SUC-001') {
-                    const otraSuc = sucursalesDB.find(s => s.id !== 'SUC-001' && s.estatus === 'Activa');
+                selDestino.value = matriz;
+                if (puedeCambiarOrigen && selOrigen.value === matriz) {
+                    const otraSuc = sucursalesDB.find(s => s.id !== matriz && s.estatus === 'Activa');
                     if (otraSuc) selOrigen.value = otraSuc.id;
                 }
-            } else if (tipo === 'Retorno Trabajo Terminado') {
-                if (puedeCambiarOrigen) {
-                    selOrigen.value = 'SUC-001';
-                    if (selDestino.value === 'SUC-001') {
-                        const otraSuc = sucursalesDB.find(s => s.id !== 'SUC-001' && s.estatus === 'Activa');
-                        if (otraSuc) selDestino.value = otraSuc.id;
-                    }
+            } else if (esRetorno) {
+                if (puedeCambiarOrigen) selOrigen.value = matriz;
+                if (!selDestino.value || selDestino.value === matriz) {
+                    const otraSuc = Array.from(selDestino.options).find(opcion => !opcion.disabled);
+                    if (otraSuc) selDestino.value = otraSuc.value;
                 }
             }
 
@@ -1219,11 +1222,8 @@
             const select = document.getElementById('selectItemExistenciaRuta');
             if (!select) return;
 
-            await cargarStockRuta(origenId);
-            const existencias = existenciasDB;
-            const ventas = ventasDB;
-            const ordenesTaller = ordenesTallerDB;
-            const rutasActuales = rutasDB;
+            const carga = ++cargaOpcionesRuta;
+            const matriz = obtenerMatrizRuta();
 
             select.innerHTML = '<option value="">-- Seleccionar según el tipo de movimiento --</option>';
 
@@ -1234,6 +1234,7 @@
             const buscadorNota = document.getElementById('buscadorNotaRuta');
             buscadorNota?.classList.toggle('hidden', !(esEnvioTaller || esRetornoTaller));
             notasDisponiblesRuta = [];
+            opcionesCompletasRuta = [];
             const inputBuscarNota = document.getElementById('buscarNotaDisponibleRuta');
             if (inputBuscarNota) inputBuscarNota.value = '';
             const resultadosNota = document.getElementById('resultadosNotasDisponiblesRuta');
@@ -1244,36 +1245,22 @@
             const inputCodigo = document.getElementById('codigoEtiquetaRuta');
             if (inputCodigo) inputCodigo.value = '';
 
-            const estadoTerminadoTaller = new Set();
-            ordenesTaller.forEach(o => {
-                if (!o || !o.nota) return;
-                const sucOrd = String(o.sucursalId || 'SUC-001').trim().toUpperCase();
-                const claveComp = construirClaveUnicaNota(sucOrd, o.nota);
-                const est = String(o.estadoTaller || o.estado || '').trim().toLowerCase();
-                const terminado = o.tallerTerminado === true || ['terminado', 'terminado en matriz', 'en espera de envío', 'listo para retorno', 'listo', 'en espera'].includes(est);
-                if (terminado) {
-                    estadoTerminadoTaller.add(claveComp);
-                }
-            });
-
             if (esEnvioTaller || esRetornoTaller) {
                 let notasFiltradas = [];
 
                 if (esEnvioTaller) {
-                    if (origenId && origenId !== 'SUC-001') {
-                        notasFiltradas = ventas.filter(v => {
+                    if (origenId && origenId !== matriz) {
+                        notasFiltradas = ventasDB.filter(v => {
                             if (!v || v.cancelada || !(v.folio || v.nota)) return false;
                             const sucVenta = String(v.sucursalId || 'SUC-001').trim().toUpperCase();
                             if (sucVenta !== origenId) return false;
 
                             const folioRaw = v.folio || v.nota;
-                            const claveComp = construirClaveUnicaNota(sucVenta, folioRaw);
                             const estVenta = String(v.estadoTaller || '').trim().toLowerCase();
                             const yaProcesada = v.tallerTerminado === true ||
                                 v.recibidoEnMatriz === true ||
                                 v.enviadoATallerRuta === true ||
-                                ['en espera', 'entregado', 'en taller', 'aceptada en matriz', 'en ruta', 'listo', 'terminado', 'terminado en matriz', 'listo para entrega', 'pendiente de entrega'].includes(estVenta) ||
-                                estadoTerminadoTaller.has(claveComp);
+                                ['en espera', 'entregado', 'en taller', 'aceptada en matriz', 'en ruta', 'listo', 'terminado', 'terminado en matriz', 'listo para entrega', 'pendiente de entrega'].includes(estVenta);
 
                             if (yaProcesada) return false;
                             if (tieneRutaActivaParaFolio(folioRaw, tipoRuta, sucVenta)) return false;
@@ -1284,44 +1271,27 @@
                 }
 
                 if (esRetornoTaller) {
-                    if (origenId && destinoId && origenId !== destinoId) {
-                        const foliosYaRetornados = new Set();
-                        rutasActuales.forEach(r => {
-                            if (r && r.estatus !== 'Cancelada' && r.tipo === 'Retorno Trabajo Terminado') {
-                                (r.items || []).forEach(it => {
-                                    const f = normalizarFolioRuta(it.codigo || it.folio || it.nota);
-                                    if (f) {
-                                        const s = String(it.sucursalId || r.destinoId || 'SUC-001').trim().toUpperCase();
-                                        foliosYaRetornados.add(construirClaveUnicaNota(s, f));
-                                    }
-                                });
-                            }
-                        });
-
-                        notasFiltradas = ventas.filter(v => {
-                            if (!v || v.cancelada || !(v.folio || v.nota)) return false;
-                            const sucVenta = String(v.sucursalId || 'SUC-001').trim().toUpperCase();
-                            const sucDestVenta = String(v.sucursalDestinoId || v.sucursalId || 'SUC-001').trim().toUpperCase();
-
-                            if (origenId === 'SUC-001') {
-                                if (sucVenta !== destinoId && sucDestVenta !== destinoId) return false;
-                            } else {
-                                if (sucVenta === 'SUC-001') return false;
-                                if (destinoId && sucVenta !== destinoId) return false;
-                            }
-
-                            if (v.retornadoASucursal === true || String(v.estadoRuta || '').toUpperCase() === 'RECIBIDO_EN_SUCURSAL') return false;
-
-                            const claveComp = construirClaveUnicaNota(sucVenta, v.folio || v.nota);
-                            const estVenta = String(v.estadoTaller || '').trim().toLowerCase();
-                            if (estVenta === 'entregado' || foliosYaRetornados.has(claveComp)) {
-                                return false;
-                            }
-
-                            return v.tallerTerminado === true ||
-                                ['terminado', 'terminado en matriz', 'en espera de envío', 'listo para retorno', 'listo', 'en espera'].includes(estVenta) ||
-                                estadoTerminadoTaller.has(claveComp);
-                        });
+                    const partidas = itemsNuevaRuta.filter(item =>
+                        item.tipo === 'Trabajo RX' && String(item.sucursalId).toUpperCase() === destinoId);
+                    if (partidas.length !== itemsNuevaRuta.length) {
+                        itemsNuevaRuta = partidas;
+                        renderTablaItemsNuevaRuta();
+                        showToast('Se quitaron las partidas que no corresponden al retorno de este destino.', 'info');
+                    }
+                    if (origenId === matriz && destinoId && destinoId !== matriz) {
+                        select.options[0].textContent = 'Cargando trabajos terminados…';
+                        try {
+                            const params = new URLSearchParams({ origenId, destinoId });
+                            const result = await apiRequest('/api/routes/returns?' + params);
+                            if (carga !== cargaOpcionesRuta) return;
+                            notasFiltradas = result.notas || [];
+                            select.options[0].textContent = '-- Seleccionar trabajo terminado --';
+                        } catch (error) {
+                            if (carga !== cargaOpcionesRuta) return;
+                            select.options[0].textContent = 'No se pudieron cargar los trabajos';
+                            showToast(error.message, 'error');
+                            return;
+                        }
                     }
                 }
 
@@ -1338,33 +1308,25 @@
                         sucursalNombre: v.sucursalNombre || ''
                     };
                 });
-                const ultimasNotas = notasFiltradas.slice(-30).reverse();
+                const notasSelector = esRetornoTaller ? notasDisponiblesRuta : notasDisponiblesRuta.slice(-30).reverse();
                 const grpNotas = document.createElement('optgroup');
                 grpNotas.label = esEnvioTaller
                     ? 'Notas RX Pendientes de Envío a Taller'
                     : 'Trabajos RX Terminados Listos para Retorno';
 
-                if (ultimasNotas.length === 0) {
+                if (notasSelector.length === 0) {
                     const optEmpty = document.createElement('option');
                     optEmpty.value = '';
                     optEmpty.disabled = true;
                     optEmpty.textContent = esEnvioTaller
-                        ? (origenId === 'SUC-001' ? 'No aplica en Matriz (SUC-001)' : 'No hay notas RX pendientes de envío en la sucursal origen')
-                        : (origenId === destinoId ? 'La sucursal origen y destino no pueden ser la misma' : 'No hay trabajos RX terminados pendientes de retorno para este destino');
+                        ? (origenId === matriz ? 'El envío debe salir de una sucursal' : 'No hay notas RX pendientes de envío en la sucursal origen')
+                        : (origenId !== matriz ? 'Selecciona Matriz como origen del retorno' : !destinoId ? 'Selecciona la sucursal destino' : 'No hay trabajos RX terminados pendientes de retorno para este destino');
                     grpNotas.appendChild(optEmpty);
                 } else {
-                    ultimasNotas.forEach(v => {
-                        const folio = v.folio || v.nota || 'NOTA';
-                        const cliente = v.cliente || v.paciente || 'Cliente';
+                    notasSelector.forEach(nota => {
                         const opt = document.createElement('option');
-                        opt.value = JSON.stringify({
-                            codigo: folio,
-                            sucursalId: v.sucursalId || destinoId || origenId || 'SUC-001',
-                            descripcion: esRetornoTaller ? `Retorno RX Terminado - ${cliente}` : `Nota RX - ${cliente}`,
-                            tipo: 'Trabajo RX',
-                            maxCant: 1
-                        });
-                        opt.textContent = `[RX] ${folio} - ${cliente}`;
+                        opt.value = JSON.stringify(nota);
+                        opt.textContent = `[RX] ${nota.codigo} - ${nota.cliente}`;
                         grpNotas.appendChild(opt);
                     });
                 }
@@ -1372,6 +1334,17 @@
             }
 
             if (esTraspaso || esCobranzaInsumos) {
+                let existencias = [];
+                if (origenId) {
+                    try {
+                        const result = await apiRequest('/api/inventory/stock?' + new URLSearchParams({ sucursalId: origenId }));
+                        if (carga !== cargaOpcionesRuta) return;
+                        existencias = result.existencias || [];
+                    } catch (error) {
+                        if (carga !== cargaOpcionesRuta) return;
+                        showToast(error.message, 'error');
+                    }
+                }
                 const stockOrigen = existencias.filter(e =>
                     String(e.sucursalId || 'SUC-001').trim().toUpperCase() === origenId && (parseInt(e.cantidad) || 0) > 0
                 );
@@ -1639,8 +1612,8 @@
             if (!body.origenId || !body.destinoId || !body.mensajero || body.origenId === body.destinoId || !body.items.length) {
                 showToast('Completa origen, destino, mensajero y agrega al menos una partida.', 'error'); return;
             }
-            if (body.tipo === 'Retorno Trabajo Terminado' && body.origenId === 'SUC-001' && body.destinoId === 'SUC-001') {
-                showToast('No se permite Retorno Trabajo Terminado de Matriz a Matriz.', 'error'); return;
+            if (body.tipo === 'Retorno Trabajo Terminado' && body.origenId !== obtenerMatrizRuta()) {
+                showToast('El retorno de trabajos terminados debe salir de Matriz.', 'error'); return;
             }
             boton.disabled = true;
             let result;

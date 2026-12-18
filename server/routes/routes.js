@@ -18,11 +18,13 @@ router.use(async (_req,res,next)=>{
 
 const statuses = { BORRADOR: 'Preparando', EN_RUTA: 'En Ruta', RECIBIDA: 'Recibido', CANCELADA: 'Cancelada' };
 const statusCodes = { 'Preparando': 'BORRADOR', 'En Ruta': 'EN_RUTA', 'Recibido': 'RECIBIDA', 'Cancelada': 'CANCELADA' };
+const returnType = 'Retorno Trabajo Terminado';
+const returnStates = ['Terminado · En espera de envío a sucursal', 'Listo para Entrega'];
 
 async function branchAccess(conn, user, branchId) {
   const [rows] = user.acceso_global_sucursales
-    ? await conn.execute("SELECT id,nombre FROM sucursales WHERE id=? AND estatus='Activa'", [branchId])
-    : await conn.execute(`SELECT s.id,s.nombre FROM sucursales s JOIN usuarios_sucursales us ON us.sucursal_id=s.id
+    ? await conn.execute("SELECT id,nombre,es_matriz FROM sucursales WHERE id=? AND estatus='Activa'", [branchId])
+    : await conn.execute(`SELECT s.id,s.nombre,s.es_matriz FROM sucursales s JOIN usuarios_sucursales us ON us.sucursal_id=s.id
        WHERE us.usuario_id=? AND s.id=? AND s.estatus='Activa'`, [user.id, branchId]);
   return rows[0] || null;
 }
@@ -149,6 +151,36 @@ router.get('/sales', async (req, res, next) => {
   } catch(error){next(error);}
 });
 
+router.get('/returns', async (req, res, next) => {
+  const origin = typeof req.query.origenId === 'string' ? req.query.origenId.trim() : '';
+  const destination = typeof req.query.destinoId === 'string' ? req.query.destinoId.trim() : '';
+  if (!origin || !destination || origin === destination) {
+    return res.status(400).json({ error: 'Selecciona Matriz como origen y una sucursal destino.' });
+  }
+  try {
+    const matrix = await branchAccess(pool, req.authUser, origin);
+    if (!matrix?.es_matriz) {
+      return res.status(403).json({ error: 'Solo los usuarios con acceso a Matriz pueden consultar trabajos para retorno.' });
+    }
+    const branch = await activeBranch(pool, destination);
+    if (!branch || String(branch.id) === String(matrix.id)) {
+      return res.status(400).json({ error: 'Selecciona una sucursal destino activa distinta de Matriz.' });
+    }
+    const [notes] = await pool.execute(`
+      SELECT v.folio, v.sucursal_id AS sucursalId, v.paciente_nombre AS paciente
+      FROM ventas v
+      WHERE v.sucursal_id=? AND v.estado<>'CANCELADA' AND v.requiere_flujo_taller=1
+        AND v.estado_taller IN (?,?) AND COALESCE(v.estado_ruta,'')<>'RECIBIDO_EN_SUCURSAL'
+        AND NOT EXISTS (
+          SELECT 1 FROM ruta_detalles rd JOIN rutas r ON r.id=rd.ruta_id
+          WHERE r.tipo=? AND r.estatus IN ('BORRADOR','EN_RUTA','RECIBIDA')
+            AND rd.folio_referencia=v.folio AND COALESCE(rd.sucursal_referencia_id,r.destino_id)=v.sucursal_id
+        )
+      ORDER BY v.fecha DESC,v.id DESC`, [branch.id, ...returnStates, returnType]);
+    res.json({ ok: true, notas: notes.map(note => ({ ...note, sucursalNombre: branch.nombre })) });
+  } catch (error) { next(error); }
+});
+
 router.get('/stock/lookup', async (req,res,next)=>{
   const branchId=typeof req.query.sucursalId==='string'?req.query.sucursalId.trim():'';
   const code=typeof req.query.codigo==='string'?req.query.codigo.trim().slice(0,120):'';
@@ -232,10 +264,8 @@ router.post('/', async (req, res, next) => {
           WHERE folio=? AND sucursal_id=? AND estado<>'CANCELADA' FOR UPDATE`,[it.code,it.branch]);
         const sale=sales[0];
         if(!sale||!sale.requiere_flujo_taller)throw Object.assign(new Error(`No se encontró la venta RX activa ${it.code} en la sucursal indicada.`),{statusCode:409});
-        const requiredStates=type==='Envío RX a Taller Matriz'
-          ? ['En espera de envío a Matriz']
-          : ['Terminado · En espera de envío a sucursal','Listo para Entrega'];
-        if(!requiredStates.includes(sale.estado_taller))throw Object.assign(new Error(type==='Envío RX a Taller Matriz'
+        const requiredStates=type==='Envío RX a Taller Matriz'?['En espera de envío a Matriz']:returnStates;
+        if(!requiredStates.includes(sale.estado_taller)||(type===returnType&&sale.estado_ruta==='RECIBIDO_EN_SUCURSAL'))throw Object.assign(new Error(type==='Envío RX a Taller Matriz'
           ? `La venta ${it.code} no está pendiente de envío a Matriz.`
           : `La venta ${it.code} debe estar terminada en Taller antes de generar su ruta de regreso.`),{statusCode:409});
         const [existingRoutes]=await connection.execute(`SELECT 1 FROM rutas r JOIN ruta_detalles rd ON rd.ruta_id=r.id
