@@ -11,9 +11,17 @@ async function imprimirTicketTermico() {
     }
     area.classList.add('midiendo-ticket');
     await document.fonts.ready;
-    const altoMm = Math.ceil(area.getBoundingClientRect().height * 25.4 / 96) + 2;
+    const hojas = area.classList.contains('tickets-separados') ? [...area.children] : [area];
+    const reglas = hojas.map((hoja, indice) => {
+        const altoMm = Math.ceil(hoja.getBoundingClientRect().height * 25.4 / 96) + 2;
+        const nombre = hojas.length === 1 ? 'ticket-roll' : `ticket-roll-${indice + 1}`;
+        const pagina = `@page ${nombre} { size: 80mm ${altoMm}mm; margin: 0; }`;
+        if (hoja === area) return pagina;
+        return `${pagina}
+            @media print { #printArea.tickets-separados > :nth-child(${indice + 1}) { page: ${nombre}; } }`;
+    });
     area.classList.remove('midiendo-ticket');
-    estilo.textContent = `@page ticket-roll { size: 80mm ${altoMm}mm; margin: 0; }`;
+    estilo.textContent = reglas.join('\n');
     window.print();
 }
 
