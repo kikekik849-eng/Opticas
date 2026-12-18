@@ -1,0 +1,24 @@
+#loginScreen.hidden,
+#appContainer.hidden {
+    display: none !important;
+}
+
+#estadoCargaModulo {
+    display: none;
+}
+
+@media screen {
+    #appContainer.hidden + #estadoCargaModulo.listo {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: #006837;
+        font-size: 0.875rem;
+        font-weight: 600;
+    }
+
+    #loginScreen:not(.hidden) ~ #estadoCargaModulo.listo {
+        display: none;
+    }
+}

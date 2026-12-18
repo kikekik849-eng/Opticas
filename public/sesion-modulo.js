@@ -1,5 +1,15 @@
 let iniciandoSesionModulo = false;
 
+const contenedorModulo = document.getElementById('appContainer');
+if (contenedorModulo) {
+    const estadoCarga = document.createElement('div');
+    estadoCarga.id = 'estadoCargaModulo';
+    estadoCarga.setAttribute('role', 'status');
+    estadoCarga.textContent = 'Cargando módulo…';
+    contenedorModulo.after(estadoCarga);
+    setTimeout(() => estadoCarga.classList.add('listo'), 240);
+}
+
 async function handleLogin() {
     if (iniciandoSesionModulo) return;
     const usuario = document.getElementById('loginUser');

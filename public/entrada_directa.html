@@ -42,12 +42,13 @@
  #sidebar:not([class~="md:w-64"])>div:first-child,#sidebar:not([class~="md:w-64"]) a[data-module] span{display:none}
 }
 </style>
+    <link rel="stylesheet" href="/sesion-modulo.css">
     <script src="/sesion-modulo.js" defer></script>
 </head>
 <body class="bg-betesda-softgreen text-betesda-charcoal min-h-screen flex flex-col">
 
     <!-- LOGIN SCREEN -->
-    <div id="loginScreen" class="fixed inset-0 z-50 bg-betesda-green flex items-center justify-center p-4">
+    <div id="loginScreen" class="fixed inset-0 z-50 bg-betesda-green flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-3xl shadow-2xl border-4 border-betesda-yellow p-8 w-full max-w-md space-y-6">
             <div class="text-center space-y-2">
                 <div class="bg-betesda-softgreen w-16 h-16 mx-auto rounded-2xl flex items-center justify-center border-2 border-betesda-green shadow-inner">
@@ -330,7 +331,7 @@
         let currentUser = null, sucursalesDB = [], sucursalActiva = null;
         let productHistory = [], existenciasDB = [], stockLogs = [];
         let currentFilterType = 'ALL', sidebarTimer = null, pendingChanges = [];
-        window.onload = async () => { await checkSession(); };
+        document.addEventListener('DOMContentLoaded', async () => { await checkSession(); });
         function aplicarRestriccionSucursalUsuario() {
             const sel=document.getElementById('selectSucursalActiva'); const badge=document.getElementById('sucursalLockedBadge');
             const global=tieneAccesoGlobalSucursales(currentUser);
