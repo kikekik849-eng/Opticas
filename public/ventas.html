@@ -4193,15 +4193,34 @@
             `;
         }
 
-        function imprimirComprobantesVenta(comprobantes) {
+        let imprimiendoComprobantesVenta = false;
+
+        async function imprimirComprobantesVenta(comprobantes) {
+            if (imprimiendoComprobantesVenta) return;
+            imprimiendoComprobantesVenta = true;
             const printArea = document.getElementById('printArea');
-            document.body.classList.remove('is-printing-carta');
-            printArea.className = comprobantes.length > 1 ? 'tickets-separados' : '';
-            printArea.style.cssText = '';
-            printArea.innerHTML = comprobantes.length > 1
-                ? comprobantes.map(contenido => `<section>${contenido}</section>`).join('')
-                : comprobantes[0];
-            imprimirTicketTermico();
+            const esperaImpresion = new AbortController();
+            try {
+                for (const [indice, contenido] of comprobantes.entries()) {
+                    if (indice > 0) await new Promise(resolve => setTimeout(resolve, 150));
+                    document.body.classList.remove('is-printing-carta');
+                    printArea.className = '';
+                    printArea.style.cssText = '';
+                    printArea.innerHTML = contenido;
+                    const cerrarVistaPrevia = new Promise(resolve => {
+                        window.addEventListener('afterprint', resolve, { once: true, signal: esperaImpresion.signal });
+                    });
+                    // Una hoja de 80 mm necesita un largo mayor al ancho para que Chrome la mantenga vertical.
+                    await imprimirTicketTermico(81);
+                    await cerrarVistaPrevia;
+                }
+            } catch (error) {
+                limpiarAreaImpresion();
+                showToast(error.message || 'No se pudo abrir la impresión de los comprobantes.', 'error');
+            } finally {
+                esperaImpresion.abort();
+                imprimiendoComprobantesVenta = false;
+            }
         }
 
         function generarImpresionTicket(v) {

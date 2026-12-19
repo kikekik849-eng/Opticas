@@ -15,16 +15,6 @@
     margin: 0;
 }
 
-#printArea.midiendo-ticket.tickets-separados {
-    padding: 0;
-}
-
-#printArea.tickets-separados > section {
-    box-sizing: border-box;
-    width: 80mm;
-    padding: 2mm;
-}
-
 @media print {
     html:has(body.ticket-termico:not(.is-printing-carta)),
     body.ticket-termico:not(.is-printing-carta) {
@@ -53,12 +43,4 @@
         page: ticket-roll;
     }
 
-    .ticket-termico #printArea.tickets-separados:not(.print-format-carta) {
-        padding: 0;
-        page: auto;
-    }
-
-    #printArea.tickets-separados > section + section {
-        break-before: page;
-    }
 }
