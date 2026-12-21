@@ -86,10 +86,11 @@ router.get('/catalog', async (req, res, next) => {
        WHERE a.tipo='MEDICAMENTO' AND a.activo=1 ORDER BY a.nombre, md.presentacion`, [branchId]
     );
     const [services] = await pool.execute(
-      `SELECT a.id, a.sku, a.nombre, a.descripcion, ss.precio
+      `SELECT a.id, a.sku, a.nombre, a.descripcion, COALESCE(ss.precio, matriz.precio) AS precio
        FROM articulos a JOIN servicios_catalogo sc ON sc.articulo_id=a.id
-       JOIN servicios_sucursales ss ON ss.articulo_id=a.id AND ss.sucursal_id=?
-       WHERE a.tipo='SERVICIO' AND a.activo=1 ORDER BY a.nombre`, [branchId]
+       LEFT JOIN servicios_sucursales ss ON ss.articulo_id=a.id AND ss.sucursal_id=?
+       LEFT JOIN servicios_sucursales matriz ON matriz.articulo_id=a.id AND matriz.sucursal_id='SUC-001'
+       WHERE a.tipo='SERVICIO' AND a.activo=1 AND COALESCE(ss.articulo_id, matriz.articulo_id) IS NOT NULL ORDER BY a.nombre`, [branchId]
     );
     const [micas] = await pool.execute(
       `SELECT a.id, a.sku, a.nombre, cm.codigo, cm.linea, cm.tipo_fabricacion,
@@ -409,12 +410,13 @@ router.post('/', async (req, res, next) => {
         `SELECT a.id,a.tipo,a.nombre,a.sku,a.controla_existencia,a.precio_venta,
                 m.nombre AS marca,mo.nombre AS modelo,cm.linea AS mica_linea,
                 a.categoria_id,
-                asuc.activo AS activo_sucursal, ss.articulo_id AS servicio_sucursal_id,
-                COALESCE(asuc.precio_venta,ss.precio,a.precio_venta) AS precio_sucursal,
+                asuc.activo AS activo_sucursal, COALESCE(ss.articulo_id, matriz.articulo_id) AS servicio_sucursal_id,
+                CASE WHEN a.tipo='SERVICIO' THEN COALESCE(ss.precio, matriz.precio) ELSE COALESCE(asuc.precio_venta,a.precio_venta) END AS precio_sucursal,
                 cm.precio_linea,cm.precio_regalo,cm.precio_paciente,md.presentacion
          FROM articulos a
          LEFT JOIN articulos_sucursales asuc ON asuc.articulo_id=a.id AND asuc.sucursal_id=?
          LEFT JOIN servicios_sucursales ss ON ss.articulo_id=a.id AND ss.sucursal_id=?
+       LEFT JOIN servicios_sucursales matriz ON matriz.articulo_id=a.id AND matriz.sucursal_id='SUC-001'
          LEFT JOIN catalogo_micas cm ON cm.articulo_id=a.id
          LEFT JOIN medicamentos_detalle md ON md.articulo_id=a.id
          LEFT JOIN productos_detalle pd ON pd.articulo_id=a.id
@@ -464,7 +466,7 @@ router.post('/', async (req, res, next) => {
           oi_esfera,oi_cilindro,oi_eje,oi_adicion,oi_ao,oi_di) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           [detailResult.insertId,rx.tipoArmazon||item.tipoArmazon||null,od.esf||'',od.cil||'',od.eje||'',od.add||'',od.ao||'',od.di||'',oi.esf||'',oi.cil||'',oi.eje||'',oi.add||'',oi.ao||'',oi.di||'']);
       }
-      if(article.tipo==='PRODUCTO' && article.controla_existencia && item.cantidad>0) {
+      if(article.tipo==='PRODUCTO' && String(article.categoria_id)!=='3' && article.controla_existencia && item.cantidad>0) {
         const avgCost=await consumeArticleStock(connection,data.sucursalId,item.articuloId,item.cantidad,movement.insertId,detailResult.insertId,cost);
         await connection.execute('UPDATE venta_detalles SET costo_unitario_snapshot=? WHERE id=?',[Number(avgCost.toFixed(2)),detailResult.insertId]);
       }

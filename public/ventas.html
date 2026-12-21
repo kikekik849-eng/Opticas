@@ -1873,7 +1873,7 @@
                     let itemRes = {
                         tipo: 'ARMAZON_UNICO', id: ex.articuloId, articuloId: ex.articuloId, sku: skuCalculado, categoriaId,
                         nombre: `${ex.marca || 'S/M'} - ${ex.modelo || 'S/M'}`,
-                        detalles: `Stock: ${stockActual} pzs`, existencia: stockActual, precio: precioVenta,
+                        detalles: categoriaId === '3' ? 'Lente de contacto' : `Stock: ${stockActual} pzs`, existencia: stockActual, precio: precioVenta,
                         tipoArmazonVenta: categoriaId === '1' ? (ex.lineaArmazon || prodMatch?.lineaArmazon || 'Armazón de Línea') : null, rawProducto: prodMatch || ex
                     };
                     if (esExacto) {
@@ -1895,7 +1895,7 @@
                     const categoriaId = String(p.tipo || '');
                     let itemRes = {
                         tipo: 'ARMAZON_UNICO', id: p.id, categoriaId, nombre: `${p.marcaNombre} - ${p.modeloNombre}`,
-                        detalles: `Stock: ${stockActual} pzs`, existencia: stockActual,
+                        detalles: categoriaId === '3' ? 'Lente de contacto' : `Stock: ${stockActual} pzs`, existencia: stockActual,
                         precio: parseFloat(p.precioVenta || p.precioLinea) || 0,
                         tipoArmazonVenta: categoriaId === '1' ? (p.lineaArmazon || 'Armazón de Línea') : null, rawProducto: p
                     };
@@ -1957,9 +1957,9 @@
                 if (esExacto || esAproximado) {
                     let itemRes = { tipo: 'SERVICIO', id: s.id, nombre: `${s.nombre}`, detalles: `Servicio Profesional`, precio: parseFloat(s.precio) || 0 };
                     if (esExacto) {
-                        if (!resultadosExactos.some(r => r.nombre === itemRes.nombre)) resultadosExactos.push(itemRes);
+                        if (!resultadosExactos.some(r => r.tipo === 'SERVICIO' && r.id === itemRes.id)) resultadosExactos.push(itemRes);
                     } else {
-                        if (!resultadosAproximados.some(r => r.nombre === itemRes.nombre)) resultadosAproximados.push(itemRes);
+                        if (!resultadosAproximados.some(r => r.tipo === 'SERVICIO' && r.id === itemRes.id)) resultadosAproximados.push(itemRes);
                     }
                 }
             });
@@ -1991,7 +1991,7 @@
                     <div onclick='seleccionarArmazonUnico(${JSON.stringify(res)})' class="p-2.5 hover:bg-betesda-softgreen cursor-pointer border-b border-betesda-lightgreen text-xs flex justify-between items-center transition">
                         <div><div class="font-bold text-betesda-darkgreen"><i class="fa-solid ${categoriaVisual.icono} ${categoriaVisual.color} mr-1"></i> ${escapeTicketHTML(res.nombre)}</div><div class="text-[10px] text-slate-500">${categoriaVisual.nombre}</div></div>
                         <div class="flex items-center gap-2">
-                            <span class="text-[10px] ${stockBadgeClass} px-2 py-0.5 rounded-full font-extrabold uppercase">Stock: ${res.existencia}</span>
+                            ${String(res.categoriaId) === '3' ? '' : `<span class="text-[10px] ${stockBadgeClass} px-2 py-0.5 rounded-full font-extrabold uppercase">Stock: ${res.existencia}</span>`}
                             <span class="font-mono font-extrabold text-sm text-betesda-green">$${res.precio.toFixed(2)}</span>
                         </div>
                     </div>`;
