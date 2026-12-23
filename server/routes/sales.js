@@ -59,6 +59,16 @@ async function branchForUser(connection, user, branchId) {
   return rows[0] || null;
 }
 
+// Compartir solo lentes sin asignación local. Una baja local sigue vigente.
+const contactPriceJoin = `LEFT JOIN articulos_sucursales origen ON origen.articulo_id=a.id
+  AND origen.sucursal_id=(
+    SELECT p.sucursal_id FROM articulos_sucursales p
+    JOIN sucursales suc ON suc.id=p.sucursal_id AND suc.estatus='Activa'
+    WHERE a.tipo='PRODUCTO' AND a.categoria_id=3 AND asuc.articulo_id IS NULL
+      AND p.articulo_id=a.id AND p.activo=1 AND p.precio_venta>0
+    ORDER BY (p.sucursal_id='SUC-001') DESC, p.sucursal_id LIMIT 1
+  )`;
+
 router.get('/catalog', async (req, res, next) => {
   try {
     const branchId = typeof req.query.sucursalId === 'string' ? req.query.sucursalId.trim() : '';
@@ -68,15 +78,16 @@ router.get('/catalog', async (req, res, next) => {
       `SELECT a.id, a.sku, a.tipo, a.nombre, a.precio_venta AS precio_global,
               a.categoria_id, pd.tipo_lente, pd.linea_armazon, b.nombre AS marca,
               mo.nombre AS modelo, COALESCE(asuc.precio_compra,a.precio_compra) AS precio_compra,
-              COALESCE(asuc.precio_venta,a.precio_venta) AS precio_venta,
+              COALESCE(asuc.precio_venta,origen.precio_venta,a.precio_venta) AS precio_venta,
               COALESCE(SUM(e.cantidad),0) AS existencia
        FROM articulos a JOIN productos_detalle pd ON pd.articulo_id=a.id
        JOIN marcas b ON b.id=pd.marca_id JOIN modelos mo ON mo.id=pd.modelo_id
-       JOIN articulos_sucursales asuc ON asuc.articulo_id=a.id AND asuc.sucursal_id=? AND asuc.activo=1
+       LEFT JOIN articulos_sucursales asuc ON asuc.articulo_id=a.id AND asuc.sucursal_id=?
+       ${contactPriceJoin}
        LEFT JOIN existencias e ON e.articulo_id=a.id AND e.sucursal_id=?
-       WHERE a.tipo='PRODUCTO' AND a.activo=1
+       WHERE a.tipo='PRODUCTO' AND a.activo=1 AND (asuc.activo=1 OR origen.articulo_id IS NOT NULL)
        GROUP BY a.id, a.sku, a.tipo, a.nombre, a.precio_venta, a.categoria_id,
-         pd.tipo_lente, pd.linea_armazon, b.nombre, mo.nombre, asuc.precio_compra, asuc.precio_venta
+         pd.tipo_lente, pd.linea_armazon, b.nombre, mo.nombre, asuc.precio_compra, asuc.precio_venta, origen.precio_venta
        ORDER BY b.nombre, mo.nombre`, [branchId, branchId]
     );
     const [medications] = await pool.execute(
@@ -419,11 +430,12 @@ router.post('/', async (req, res, next) => {
         `SELECT a.id,a.tipo,a.nombre,a.sku,a.controla_existencia,a.precio_venta,
                 m.nombre AS marca,mo.nombre AS modelo,cm.linea AS mica_linea,
                 a.categoria_id,
-                asuc.activo AS activo_sucursal, COALESCE(ss.articulo_id, matriz.articulo_id) AS servicio_sucursal_id,
-                CASE WHEN a.tipo='SERVICIO' THEN COALESCE(ss.precio, matriz.precio) ELSE COALESCE(asuc.precio_venta,a.precio_venta) END AS precio_sucursal,
+                COALESCE(asuc.activo,origen.activo) AS activo_sucursal, COALESCE(ss.articulo_id, matriz.articulo_id) AS servicio_sucursal_id,
+                CASE WHEN a.tipo='SERVICIO' THEN COALESCE(ss.precio, matriz.precio) ELSE COALESCE(asuc.precio_venta,origen.precio_venta,a.precio_venta) END AS precio_sucursal,
                 cm.precio_linea,cm.precio_regalo,cm.precio_paciente,md.presentacion
          FROM articulos a
          LEFT JOIN articulos_sucursales asuc ON asuc.articulo_id=a.id AND asuc.sucursal_id=?
+         ${contactPriceJoin}
          LEFT JOIN servicios_sucursales ss ON ss.articulo_id=a.id AND ss.sucursal_id=?
        LEFT JOIN servicios_sucursales matriz ON matriz.articulo_id=a.id AND matriz.sucursal_id='SUC-001'
          LEFT JOIN catalogo_micas cm ON cm.articulo_id=a.id
