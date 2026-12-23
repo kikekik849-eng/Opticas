@@ -118,6 +118,15 @@ router.get('/', async (req, res, next) => {
     const conditions = ['v.sucursal_id = ?']; const params = [branchId];
     if (from) { conditions.push('DATE(v.fecha) >= ?'); params.push(from); }
     if (to) { conditions.push('DATE(v.fecha) <= ?'); params.push(to); }
+    // Mantener las notas recientes e incluir las antiguas con pagos de hoy.
+    if (!from && !to) {
+      conditions.push(`(v.id IN (SELECT recientes.id FROM (
+        SELECT id FROM ventas WHERE sucursal_id=? ORDER BY fecha DESC,id DESC LIMIT 500
+      ) recientes) OR v.fecha >= CURRENT_DATE OR EXISTS (
+        SELECT 1 FROM venta_pagos hoy WHERE hoy.venta_id=v.id AND hoy.fecha >= CURRENT_DATE
+      ))`);
+      params.push(branchId);
+    }
     const [sales] = await pool.execute(
       `SELECT v.*, DATE_FORMAT(v.fecha,'%Y-%m-%d') AS fecha_venta,
               TIME_FORMAT(v.fecha,'%H:%i') AS hora_venta, DATE_FORMAT(v.fecha_entrega,'%Y-%m-%d') AS fecha_entrega_iso,
@@ -127,7 +136,7 @@ router.get('/', async (req, res, next) => {
        FROM ventas v JOIN sucursales s ON s.id=v.sucursal_id
        LEFT JOIN venta_pagos vp ON vp.venta_id=v.id
        WHERE ${conditions.join(' AND ')}
-       GROUP BY v.id, s.nombre, s.prefijo_nota ORDER BY v.fecha DESC, v.id DESC LIMIT 500`, params
+       GROUP BY v.id, s.nombre, s.prefijo_nota ORDER BY v.fecha DESC, v.id DESC ${from || to ? 'LIMIT 500' : ''}`, params
     );
     const ids = sales.map(row => row.id);
     let details = [];

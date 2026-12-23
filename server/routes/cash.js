@@ -85,10 +85,24 @@ function categoryForSaleLine(row) {
 }
 
 async function loadClosureSalesDetails(connection, closureIds) {
+  const abonosByClosure = new Map();
   const foliosByClosure = new Map();
   const categoriesByClosure = new Map();
-  if (!closureIds.length) return { foliosByClosure, categoriesByClosure };
+  if (!closureIds.length) return { foliosByClosure, categoriesByClosure, abonosByClosure };
   const marks = closureIds.map(() => '?').join(',');
+  const [abonos] = await connection.execute(
+    `SELECT cm.cierre_id, v.folio, TIME_FORMAT(cm.fecha,'%H:%i') AS hora,
+            cm.metodo_pago AS metodo, cm.monto
+     FROM caja_movimientos cm JOIN ventas v ON v.id=cm.referencia_id
+     WHERE cm.cierre_id IN (${marks}) AND cm.tipo='ENTRADA' AND cm.referencia_tipo='VENTA'
+       AND DATE(v.fecha)<DATE(cm.fecha) AND cm.monto>0
+     ORDER BY cm.fecha,cm.id`, closureIds
+  );
+  for (const row of abonos) {
+    const key = String(row.cierre_id);
+    if (!abonosByClosure.has(key)) abonosByClosure.set(key, []);
+    abonosByClosure.get(key).push({ folio: row.folio, hora: row.hora, metodo: row.metodo, monto: Number(row.monto) });
+  }
   const [refunds] = await connection.execute(
     `SELECT cm.cierre_id,v.folio,SUM(cm.monto) AS monto,
             GROUP_CONCAT(DISTINCT cm.metodo_pago ORDER BY cm.metodo_pago SEPARATOR ', ') AS metodos
@@ -164,7 +178,7 @@ async function loadClosureSalesDetails(connection, closureIds) {
     }
     categoriesByClosure.set(sale.cierreId, categories);
   }
-  return { foliosByClosure, categoriesByClosure };
+  return { foliosByClosure, categoriesByClosure, abonosByClosure };
 }
 
 async function insertMovement(connection, { cashId, closeId, type, concept, method, amount, refType, refId, userId, notes }) {
@@ -221,7 +235,7 @@ router.get('/', async (req, res, next) => {
       )
     ]);
     const closureIds = closures.map(row => row.id);
-    const { foliosByClosure, categoriesByClosure } = await loadClosureSalesDetails(pool, closureIds);
+    const { foliosByClosure, categoriesByClosure, abonosByClosure } = await loadClosureSalesDetails(pool, closureIds);
     const expensesByClosure = new Map();
     if (closureIds.length) {
       const [rows] = await pool.execute(
@@ -258,6 +272,7 @@ router.get('/', async (req, res, next) => {
         transferenciaVentas: Number(row.transferencia_ventas),
         countCanceladas: Number(row.canceladas_total), montoCancelado: Number(row.monto_cancelado),
         foliosCancelados: foliosByClosure.get(String(row.id)) || [],
+        abonosAnteriores: abonosByClosure.get(String(row.id)) || [],
         categoriasVenta: categoriesByClosure.get(String(row.id)) || emptyCategoryBreakdown(),
         totalCategoriasVenta: (categoriesByClosure.get(String(row.id)) || []).reduce((sum,item)=>sum+Number(item.importe||0),0) }))
     });
@@ -422,7 +437,7 @@ router.post('/closures', async (req, res, next) => {
        FROM caja_movimientos cm LEFT JOIN ventas v ON cm.referencia_tipo IN ('VENTA','DEVOLUCION') AND cm.referencia_id=v.id
        WHERE cm.cierre_id=?`, [closeId]
     );
-    const { foliosByClosure, categoriesByClosure } = await loadClosureSalesDetails(connection, [closeId]);
+    const { foliosByClosure, categoriesByClosure, abonosByClosure } = await loadClosureSalesDetails(connection, [closeId]);
     const categoriasVenta = categoriesByClosure.get(String(closeId)) || emptyCategoryBreakdown();
     await connection.execute('INSERT INTO auditoria_eventos (sucursal_id,usuario_id,accion,detalle) VALUES (?,?,?,?)',
       [branchId, req.authUser.id, 'Cierre de caja', `Cerró la caja ${branch.nombre}; efectivo esperado $${expected.toFixed(2)}.`]);
@@ -439,6 +454,7 @@ router.post('/closures', async (req, res, next) => {
       efectivoVentas: Number(saleCounts[0].efectivo_ventas || 0), tarjetaVentas: Number(saleCounts[0].tarjeta_ventas || 0),
       transferenciaVentas: Number(saleCounts[0].transferencia_ventas || 0),
       montoCancelado: Number(summary.monto_cancelado || 0), foliosCancelados: foliosByClosure.get(String(closeId)) || [],
+        abonosAnteriores: abonosByClosure.get(String(closeId)) || [],
       categoriasVenta, totalCategoriasVenta: categoriasVenta.reduce((sum,item)=>sum+Number(item.importe||0),0), estado: 'CERRADO' } });
   } catch (error) { await connection.rollback(); next(error); } finally { connection.release(); }
 });
