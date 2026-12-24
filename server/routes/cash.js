@@ -103,11 +103,26 @@ function categoryForSaleLine(row) {
 }
 
 async function loadClosureSalesDetails(connection, closureIds) {
+  const retirosByClosure = new Map();
   const abonosByClosure = new Map();
   const foliosByClosure = new Map();
   const categoriesByClosure = new Map();
-  if (!closureIds.length) return { foliosByClosure, categoriesByClosure, abonosByClosure };
+  if (!closureIds.length) return { foliosByClosure, categoriesByClosure, abonosByClosure, retirosByClosure };
   const marks = closureIds.map(() => '?').join(',');
+  const [retiros] = await connection.execute(
+    `SELECT cm.cierre_id, r.folio, TIME_FORMAT(COALESCE(r.fecha,cm.fecha),'%H:%i') AS hora,
+            cm.monto, r.realizado_por
+     FROM caja_movimientos cm LEFT JOIN retiros_caja r ON r.caja_movimiento_id=cm.id
+     WHERE cm.cierre_id IN (${marks}) AND cm.tipo='SALIDA' AND cm.referencia_tipo='RETIRO'
+     ORDER BY cm.cierre_id,cm.fecha,cm.id`, closureIds
+  );
+  for (const row of retiros) {
+    const key = String(row.cierre_id);
+    if (!retirosByClosure.has(key)) retirosByClosure.set(key, []);
+    retirosByClosure.get(key).push({
+      folio: row.folio, hora: row.hora, monto: Number(row.monto), realizadoPor: row.realizado_por
+    });
+  }
   const [abonos] = await connection.execute(
     `SELECT cm.cierre_id, v.folio, TIME_FORMAT(cm.fecha,'%H:%i') AS hora,
             cm.metodo_pago AS metodo, cm.monto
@@ -196,7 +211,7 @@ async function loadClosureSalesDetails(connection, closureIds) {
     }
     categoriesByClosure.set(sale.cierreId, categories);
   }
-  return { foliosByClosure, categoriesByClosure, abonosByClosure };
+  return { foliosByClosure, categoriesByClosure, abonosByClosure, retirosByClosure };
 }
 
 async function insertMovement(connection, { cashId, closeId, type, concept, method, amount, refType, refId, userId, notes }) {
@@ -224,8 +239,16 @@ router.get('/', async (req, res, next) => {
       ),
       pool.execute(
         `SELECT r.id,r.sucursal_id,r.folio,DATE_FORMAT(r.fecha,'%Y-%m-%d') fecha,TIME_FORMAT(r.fecha,'%H:%i') hora,
-                r.monto,r.realizado_por,r.autorizado_por,r.observaciones
-         FROM retiros_caja r WHERE r.sucursal_id=? ORDER BY r.fecha DESC LIMIT 1000`, [branchId]
+                r.monto,r.realizado_por,r.autorizado_por,r.observaciones, saldo.restante
+         FROM retiros_caja r
+         LEFT JOIN (
+           SELECT cm.id, ROUND(SUM(CASE WHEN cm.tipo='ENTRADA' THEN cm.monto
+                                  WHEN cm.tipo='SALIDA' THEN -cm.monto ELSE 0 END)
+             OVER (ORDER BY cm.id ROWS UNBOUNDED PRECEDING), 2) AS restante
+           FROM caja_movimientos cm JOIN cajas c ON c.id=cm.caja_id
+           WHERE c.sucursal_id=? AND LOWER(cm.metodo_pago) LIKE '%efectivo%'
+         ) saldo ON saldo.id=r.caja_movimiento_id
+         WHERE r.sucursal_id=? ORDER BY r.fecha DESC,r.id DESC LIMIT 1000`, [branchId, branchId]
       ),
       pool.execute(
         `SELECT cc.id,DATE_FORMAT(cc.inicio,'%Y-%m-%d') fecha,TIME_FORMAT(cc.inicio,'%H:%i') hora,
@@ -254,7 +277,7 @@ router.get('/', async (req, res, next) => {
       )
     ]);
     const closureIds = closures.map(row => row.id);
-    const { foliosByClosure, categoriesByClosure, abonosByClosure } = await loadClosureSalesDetails(pool, closureIds);
+    const { foliosByClosure, categoriesByClosure, abonosByClosure, retirosByClosure } = await loadClosureSalesDetails(pool, closureIds);
     const expensesByClosure = new Map();
     if (closureIds.length) {
       const [rows] = await pool.execute(
@@ -275,6 +298,8 @@ router.get('/', async (req, res, next) => {
         monto: Number(row.monto), observaciones: row.observaciones || '' })),
       retiros: withdrawals.map(row => ({ id: String(row.id), sucursalId: row.sucursal_id, sucursalNombre: branch.nombre,
         folio: row.folio || `RET-${row.id}`, fecha: row.fecha, hora: row.hora, metodo: 'Efectivo',
+        acumuladoAnterior: row.restante == null ? null : (Math.round(Number(row.restante)*100) + Math.round(Number(row.monto)*100))/100,
+        acumuladoRestante: row.restante == null ? null : Number(row.restante),
         monto: Number(row.monto), realizadoPor: row.realizado_por || '', autorizadoPor: row.autorizado_por || '',
         motivo: row.observaciones || '' })),
       cierres: closures.map(row => ({ id: String(row.id), sucursalId: branchId, sucursalNombre: branch.nombre,
@@ -292,6 +317,7 @@ router.get('/', async (req, res, next) => {
         countCanceladas: Number(row.canceladas_total), montoCancelado: Number(row.monto_cancelado),
         foliosCancelados: foliosByClosure.get(String(row.id)) || [],
         abonosAnteriores: abonosByClosure.get(String(row.id)) || [],
+        retirosDetalle: retirosByClosure.get(String(row.id)) || [],
         categoriasVenta: categoriesByClosure.get(String(row.id)) || emptyCategoryBreakdown(),
         totalCategoriasVenta: (categoriesByClosure.get(String(row.id)) || []).reduce((sum,item)=>sum+Number(item.importe||0),0) }))
     });
@@ -403,6 +429,7 @@ router.post('/withdrawals', async (req, res, next) => {
     res.status(201).json({ ok: true, retiro: { id: String(inserted.insertId), folio, sucursalId: branchId,
       sucursalNombre: branch.nombre, fecha: withdrawalTime.date,
       hora: withdrawalTime.time, metodo: 'Efectivo',
+      acumuladoAnterior: disponible, acumuladoRestante: (Math.round(disponible*100) - Math.round(rounded*100))/100,
       monto: rounded, realizadoPor: doneBy, autorizadoPor: approvedBy, motivo: reason, registradoPorUsuario: req.authUser.usuario } });
   } catch (error) { await connection.rollback(); next(error); } finally { connection.release(); }
 });
@@ -461,7 +488,7 @@ router.post('/closures', async (req, res, next) => {
        FROM caja_movimientos cm LEFT JOIN ventas v ON cm.referencia_tipo IN ('VENTA','DEVOLUCION') AND cm.referencia_id=v.id
        WHERE cm.cierre_id=?`, [closeId]
     );
-    const { foliosByClosure, categoriesByClosure, abonosByClosure } = await loadClosureSalesDetails(connection, [closeId]);
+    const { foliosByClosure, categoriesByClosure, abonosByClosure, retirosByClosure } = await loadClosureSalesDetails(connection, [closeId]);
     const categoriasVenta = categoriesByClosure.get(String(closeId)) || emptyCategoryBreakdown();
     await connection.execute('INSERT INTO auditoria_eventos (sucursal_id,usuario_id,accion,detalle) VALUES (?,?,?,?)',
       [branchId, req.authUser.id, 'Cierre de caja', `Cerró la caja ${branch.nombre}; efectivo esperado $${expected.toFixed(2)}.`]);
@@ -479,6 +506,7 @@ router.post('/closures', async (req, res, next) => {
       transferenciaVentas: Number(saleCounts[0].transferencia_ventas || 0),
       montoCancelado: Number(summary.monto_cancelado || 0), foliosCancelados: foliosByClosure.get(String(closeId)) || [],
         abonosAnteriores: abonosByClosure.get(String(closeId)) || [],
+        retirosDetalle: retirosByClosure.get(String(closeId)) || [],
       categoriasVenta, totalCategoriasVenta: categoriasVenta.reduce((sum,item)=>sum+Number(item.importe||0),0), estado: 'CERRADO' } });
   } catch (error) { await connection.rollback(); next(error); } finally { connection.release(); }
 });

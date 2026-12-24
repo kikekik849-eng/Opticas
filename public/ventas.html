@@ -2681,11 +2681,11 @@
                 <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 grid grid-cols-2 gap-2 font-mono text-[11px]">
                     <div>
                         <span class="text-[9px] text-slate-400 uppercase block font-sans font-bold">Acumulado Anterior</span>
-                        <strong class="text-slate-700">$${(parseFloat(r.acumuladoAnterior) || 0).toFixed(2)}</strong>
+                        <strong class="text-slate-700">${formatoSaldoRetiro(r.acumuladoAnterior)}</strong>
                     </div>
                     <div>
                         <span class="text-[9px] text-slate-400 uppercase block font-sans font-bold">Acumulado Restante</span>
-                        <strong class="text-betesda-green">$${(parseFloat(r.acumuladoRestante) || 0).toFixed(2)}</strong>
+                        <strong class="text-betesda-green">${formatoSaldoRetiro(r.acumuladoRestante)}</strong>
                     </div>
                 </div>
 
@@ -2705,6 +2705,10 @@
 
         function cerrarModalDetalleRetiro() {
             document.getElementById('modalDetalleRetiro').classList.add('hidden');
+        }
+
+        function formatoSaldoRetiro(valor) {
+            return Number.isFinite(valor) ? '$' + valor.toFixed(2) : 'N/D';
         }
 
         function imprimirTicketRetiroObjeto(retiroObj) {
@@ -2738,11 +2742,11 @@
                         </div>
                         <div style="display: flex; justify-content: space-between; font-size: 10px; margin-top: 4px; border-top: 1px dashed #000; padding-top: 3px;">
                             <span>EFECTIVO ACUM. ANTERIOR:</span>
-                            <span>$${(parseFloat(retiroObj.acumuladoAnterior) || 0).toFixed(2)}</span>
+                            <span>${formatoSaldoRetiro(retiroObj.acumuladoAnterior)}</span>
                         </div>
                         <div style="display: flex; justify-content: space-between; font-size: 10px;">
                             <span>EFECTIVO ACUM. RESTANTE:</span>
-                            <span>$${(parseFloat(retiroObj.acumuladoRestante) || 0).toFixed(2)}</span>
+                            <span>${formatoSaldoRetiro(retiroObj.acumuladoRestante)}</span>
                         </div>
                     </div>
 
@@ -3360,6 +3364,24 @@
             } catch (error) { showToast(error.message, 'error'); }
         }
 
+        function retirosCorteHTML(cierre) {
+            const filas = (cierre.retirosDetalle || []).map(r => `
+                <div style="margin-top:4px;break-inside:avoid;overflow-wrap:anywhere">
+                    <div style="display:flex;justify-content:space-between;gap:4px">
+                        <span>${escapeTicketHTML(r.folio || 'Sin folio')} · ${escapeTicketHTML(r.hora)}</span>
+                        <strong>$${Number(r.monto).toFixed(2)}</strong>
+                    </div>
+                    <div>Realizó: ${escapeTicketHTML(r.realizadoPor || 'Sin registro')}</div>
+                </div>`).join('');
+            return `<div style="border-top:1px dashed #000;margin-top:6px;padding-top:4px;font-size:10.5px">
+                <strong>RETIROS DEL ACUMULADO (INFORMATIVO)</strong>
+                ${filas}
+                <div style="display:flex;justify-content:space-between;border-top:1px solid #000;margin-top:4px;padding-top:3px;font-weight:bold">
+                    <span>TOTAL RETIROS</span><span>$${Number(cierre.retirosEfectivo || 0).toFixed(2)}</span>
+                </div>
+            </div>`;
+        }
+
         function imprimirTicketCierreObjeto(cierreObj) {
             const gastosLista = Array.isArray(cierreObj.gastosDetalle) ? cierreObj.gastosDetalle : [];
             const foliosCancelados = Array.isArray(cierreObj.foliosCancelados) ? cierreObj.foliosCancelados : [];
@@ -3432,9 +3454,7 @@
                         <div style="display: flex; justify-content: space-between; border-top: 2px solid #000; padding-top: 4px; margin-top: 4px; font-size: 12px; font-weight: 900;">
                             <span>EFECTIVO DEL CORTE:</span> <span>$${(parseFloat(cierreObj.efectivoEnCaja) || 0).toFixed(2)}</span>
                         </div>
-                        <div style="display: flex; justify-content: space-between; font-size: 10.5px;">
-                            <span>RETIROS DEL ACUMULADO (INFORMATIVO)</span> <strong>$${(parseFloat(cierreObj.retirosEfectivo) || 0).toFixed(2)}</strong>
-                        </div>
+                        ${retirosCorteHTML(cierreObj)}
                     </div>
 
                     ${gastosTicketHtml}
