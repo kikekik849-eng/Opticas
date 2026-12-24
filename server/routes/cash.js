@@ -49,10 +49,28 @@ async function ensureOpenClose(connection, cashId) {
   return created.insertId;
 }
 
+// El saldo de la sucursal incluye cortes abiertos y cerrados.
+// Al retirar, leer el saldo vigente después de bloquear la caja.
+async function accumulatedCash(connection, branchId, lock = false) {
+  const [rows] = await connection.execute(
+    `SELECT COALESCE(SUM(CASE WHEN cm.tipo='ENTRADA' THEN cm.monto
+              WHEN cm.tipo='SALIDA' AND COALESCE(cm.referencia_tipo,'')<>'RETIRO' THEN -cm.monto
+              ELSE 0 END),0) AS neto,
+            COALESCE(SUM(CASE WHEN cm.tipo='SALIDA' AND cm.referencia_tipo='RETIRO' THEN cm.monto ELSE 0 END),0) AS retiros
+     FROM cajas c JOIN caja_movimientos cm ON cm.caja_id=c.id
+     WHERE c.sucursal_id=? AND LOWER(cm.metodo_pago) LIKE '%efectivo%'
+     ${lock ? 'FOR UPDATE' : ''}`, [branchId]
+  );
+  const net = Math.round(Number(rows[0].neto) * 100);
+  const withdrawn = Math.round(Number(rows[0].retiros) * 100);
+  return { totalAcumuladoEfectivo: net / 100, totalRetiradoActual: withdrawn / 100,
+    disponible: Math.max(0, net - withdrawn) / 100 };
+}
+
 async function cashAvailable(connection, closeId) {
   const [rows] = await connection.execute(
     `SELECT COALESCE(SUM(CASE WHEN tipo='ENTRADA' AND LOWER(COALESCE(metodo_pago,'')) LIKE '%efectivo%' THEN monto
-                              WHEN tipo='SALIDA' THEN -monto ELSE 0 END),0) AS disponible
+                              WHEN tipo='SALIDA' AND COALESCE(referencia_tipo,'')<>'RETIRO' THEN -monto ELSE 0 END),0) AS disponible
      FROM caja_movimientos WHERE cierre_id=?`, [closeId]
   );
   return Number(rows[0].disponible || 0);
@@ -197,7 +215,8 @@ router.get('/', async (req, res, next) => {
     const branch = await authorizedBranch(pool, req.authUser, branchId);
     if (!branch) return res.status(403).json({ error: 'No tienes acceso a esa sucursal.' });
     const hasState = await hasExpenseCancellationSchema();
-    const [[expenses], [withdrawals], [closures]] = await Promise.all([
+    const [saldoRetiros, [expenses], [withdrawals], [closures]] = await Promise.all([
+      accumulatedCash(pool, branchId),
       pool.execute(
         `SELECT g.id,g.sucursal_id,DATE_FORMAT(g.fecha,'%Y-%m-%d') fecha, TIME_FORMAT(g.fecha,'%H:%i') hora,
                 u.usuario,g.concepto,g.monto,g.observaciones
@@ -220,7 +239,7 @@ router.get('/', async (req, res, next) => {
                 COALESCE(SUM(CASE WHEN cm.tipo='SALIDA' AND cm.referencia_tipo='DEVOLUCION' THEN cm.monto ELSE 0 END),0) monto_cancelado,
                 COUNT(DISTINCT CASE WHEN cm.referencia_tipo='DEVOLUCION' THEN cm.referencia_id END) canceladas_total,
                 COALESCE(SUM(CASE WHEN cm.tipo='ENTRADA' AND LOWER(COALESCE(cm.metodo_pago,'')) LIKE '%efectivo%' THEN cm.monto
-                                  WHEN cm.tipo='SALIDA' AND LOWER(COALESCE(cm.metodo_pago,'')) LIKE '%efectivo%' THEN -cm.monto ELSE 0 END),0) efectivo_caja_movimientos,
+                                  WHEN cm.tipo='SALIDA' AND COALESCE(cm.referencia_tipo,'')<>'RETIRO' AND LOWER(COALESCE(cm.metodo_pago,'')) LIKE '%efectivo%' THEN -cm.monto ELSE 0 END),0) efectivo_caja_movimientos,
                 COALESCE(SUM(CASE WHEN cm.tipo='SALIDA' AND cm.referencia_tipo='RETIRO' THEN cm.monto ELSE 0 END),0) retiros_total,
                 COALESCE(SUM(CASE WHEN cm.tipo='SALIDA' AND cm.referencia_tipo='GASTO' ${hasState ? "AND g.estado='ACTIVO'" : ''} THEN cm.monto ELSE 0 END),0) gastos_total,
                 COUNT(DISTINCT CASE WHEN cm.tipo='ENTRADA' AND cm.referencia_tipo='VENTA' AND v.estado<>'CANCELADA' AND LOWER(COALESCE(cm.metodo_pago,'')) LIKE '%efectivo%' THEN cm.referencia_id END) efectivo_ventas,
@@ -250,7 +269,7 @@ router.get('/', async (req, res, next) => {
         expensesByClosure.set(String(row.cierre_id), list);
       }
     }
-    res.json({ ok: true, sucursal: branch,
+    res.json({ ok: true, sucursal: branch, saldoRetiros,
       gastos: expenses.map(row => ({ id: String(row.id), sucursalId: row.sucursal_id, sucursalNombre: branch.nombre,
         fecha: row.fecha, hora: row.hora, usuario: row.usuario || '', concepto: row.concepto,
         monto: Number(row.monto), observaciones: row.observaciones || '' })),
@@ -323,7 +342,9 @@ router.post('/expenses', async (req, res, next) => {
     if (!branch) { await connection.rollback(); return res.status(403).json({ error: 'No tienes acceso a esa sucursal.' }); }
     const cashId = await ensureCashBox(connection, branchId);
     const closeId = await ensureOpenClose(connection, cashId);
-    const available = await cashAvailable(connection, closeId);
+    // El retiro solo reduce el acumulado. Un gasto requiere fondos en ambos saldos.
+    const { disponible } = await accumulatedCash(connection, branchId, true);
+    const available = Math.min(disponible, await cashAvailable(connection, closeId));
     const rounded = Number(amount.toFixed(2));
     if (rounded > available + 0.009) {
       await connection.rollback(); return res.status(409).json({ error: 'El gasto supera el efectivo disponible en caja.' });
@@ -359,10 +380,13 @@ router.post('/withdrawals', async (req, res, next) => {
     if (!branch) { await connection.rollback(); return res.status(403).json({ error: 'No tienes acceso a esa sucursal.' }); }
     const cashId = await ensureCashBox(connection, branchId);
     const closeId = await ensureOpenClose(connection, cashId);
-    const available = await cashAvailable(connection, closeId);
+    const { disponible } = await accumulatedCash(connection, branchId, true);
     const rounded = Number(amount.toFixed(2));
-    if (rounded > available + 0.009) {
-      await connection.rollback(); return res.status(409).json({ error: 'El retiro supera el efectivo disponible en caja.' });
+    if (rounded < 0.01) {
+      await connection.rollback(); return res.status(400).json({ error: 'El retiro debe ser de al menos un centavo.' });
+    }
+    if (rounded > disponible) {
+      await connection.rollback(); return res.status(409).json({ error: `El retiro supera el efectivo acumulado disponible: $${disponible.toFixed(2)}.` });
     }
     const movementId = await insertMovement(connection, { cashId, closeId, type: 'SALIDA', concept: 'Retiro de efectivo',
       method: 'Efectivo', amount: rounded, refType: 'RETIRO', userId: req.authUser.id, notes: reason });
@@ -412,7 +436,7 @@ router.post('/closures', async (req, res, next) => {
                                 WHEN tipo='SALIDA' AND referencia_tipo='DEVOLUCION' AND LOWER(COALESCE(metodo_pago,'')) LIKE '%transfer%' THEN -monto ELSE 0 END),0) transferencia,
               COALESCE(SUM(CASE WHEN tipo='SALIDA' AND referencia_tipo='DEVOLUCION' THEN monto ELSE 0 END),0) monto_cancelado,
               COALESCE(SUM(CASE WHEN tipo='ENTRADA' AND LOWER(COALESCE(metodo_pago,'')) LIKE '%efectivo%' THEN monto
-                                WHEN tipo='SALIDA' AND LOWER(COALESCE(metodo_pago,'')) LIKE '%efectivo%' THEN -monto ELSE 0 END),0) efectivo_caja,
+                                WHEN tipo='SALIDA' AND COALESCE(referencia_tipo,'')<>'RETIRO' AND LOWER(COALESCE(metodo_pago,'')) LIKE '%efectivo%' THEN -monto ELSE 0 END),0) efectivo_caja,
               COALESCE(SUM(CASE WHEN tipo='SALIDA' AND referencia_tipo='RETIRO' THEN monto ELSE 0 END),0) retiros
        FROM caja_movimientos WHERE cierre_id=?`, [closeId]
     );

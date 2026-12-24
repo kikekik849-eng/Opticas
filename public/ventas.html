@@ -488,7 +488,7 @@
                     </div>
 
                     <div class="bg-betesda-softgreen p-3 rounded-xl border-2 border-betesda-green/50 flex justify-between items-center font-extrabold text-sm text-betesda-darkgreen">
-                        <span class="uppercase">EFECTIVO EN CAJA (CUADRE):</span>
+                        <span class="uppercase">EFECTIVO DEL CORTE:</span>
                         <span id="cierreEfectivoEnCaja" class="text-lg text-betesda-green">$0.00</span>
                     </div>
                 </div>
@@ -554,7 +554,7 @@
             <div id="panelRetirosAcumulados" class="space-y-3 hidden">
                 <div class="bg-betesda-softgreen p-3.5 rounded-2xl border border-betesda-lightgreen text-xs grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono">
                     <div class="bg-white p-2.5 rounded-xl border border-betesda-lightgreen">
-                        <span class="block text-[9px] text-slate-500 uppercase font-sans font-bold">Total Acumulado Efectivo</span>
+                        <span class="block text-[9px] text-slate-500 uppercase font-sans font-bold">Efectivo neto antes de retiros</span>
                         <strong id="retiroTotalAcumuladoBruto" class="text-sm text-betesda-darkgreen">$0.00</strong>
                     </div>
                     <div class="bg-white p-2.5 rounded-xl border border-rose-200">
@@ -1327,7 +1327,7 @@
         let cierresCajaDB = [];
         let gastosDiariosDB = [];
         let retirosGeneralesDB = [];
-        let ciclosRetirosDB = {};
+        let saldoRetiros = null;
 
         let carrito = [];
         let descuentoGlobalPorcentaje = 0;
@@ -1663,6 +1663,7 @@
             cierresCajaDB = cash.cierres || [];
             gastosDiariosDB = cash.gastos || [];
             retirosGeneralesDB = cash.retiros || [];
+            saldoRetiros = cash.saldoRetiros;
             numeroNotaActual = obtenerSiguienteNotaSucursal();
             actualizarDisplayNota();
         }
@@ -2590,59 +2591,8 @@
             });
         }
 
-        function calcularAcumuladoEfectivoVentasDiariasSucursal(sucursalObj = sucursalActiva) {
-            const ventasSucursal = ventasRealizadasDB.filter(v => {
-                if (!v || v.cancelada) return false;
-                if (!v.sucursalId) return sucursalObj.id === TALLER_MATRIZ.id;
-                return v.sucursalId === sucursalObj.id;
-            });
-
-            let totalBrutoEfectivo = 0;
-            ventasSucursal.forEach(v => {
-                const tieneHistorial = Array.isArray(v.historialAbonos) && v.historialAbonos.length > 0;
-                if (tieneHistorial) {
-                    v.historialAbonos.forEach(ab => {
-                        if (esPagoEfectivo(ab.metodo, v.metodoPago)) {
-                            totalBrutoEfectivo += (parseFloat(ab.monto) || 0);
-                        }
-                    });
-                } else {
-                    if (esPagoEfectivo(v.metodoPago, 'Efectivo')) {
-                        const montoBase = parseFloat(v.montoCobradoAhora !== undefined ? v.montoCobradoAhora : v.total) || 0;
-                        totalBrutoEfectivo += montoBase;
-                    }
-                }
-            });
-
-            totalBrutoEfectivo = Math.round(totalBrutoEfectivo * 100) / 100;
-
-            const retirosSuc = obtenerRetirosSucursal(sucursalObj);
-            const totalRetiradoHistorico = Math.round(
-                retirosSuc.reduce((acc, r) => acc + (parseFloat(r.monto) || 0), 0) * 100
-            ) / 100;
-
-            const acumuladoActual = Math.max(0, Math.round((totalBrutoEfectivo - totalRetiradoHistorico) * 100) / 100);
-
-            const cicloInfo = ciclosRetirosDB[sucursalObj.id] || { baseAcumulada: acumuladoActual, retiradoEnCiclo: 0 };
-            let retiradoEnCiclo = Math.max(0, Math.round((parseFloat(cicloInfo.retiradoEnCiclo) || 0) * 100) / 100);
-
-            if (Math.round(acumuladoActual * 100) > Math.round((parseFloat(cicloInfo.baseAcumulada) || 0) * 100) && retiradoEnCiclo > 0) {
-                retiradoEnCiclo = 0;
-            }
-
-            const disponible = Math.max(0, Math.round((acumuladoActual - retiradoEnCiclo) * 100) / 100);
-
-            return {
-                totalBrutoEfectivo,
-                totalRetiradoHistorico,
-                totalAcumuladoEfectivo: acumuladoActual,
-                totalRetiradoActual: retiradoEnCiclo,
-                disponible
-            };
-        }
-
         function renderRetirosAcumuladosPanel() {
-            const resumen = calcularAcumuladoEfectivoVentasDiariasSucursal(sucursalActiva);
+            const resumen = saldoRetiros || { totalAcumuladoEfectivo: 0, totalRetiradoActual: 0, disponible: 0 };
             const retirosSuc = obtenerRetirosSucursal(sucursalActiva);
             const usuarioActual = currentUser ? currentUser.user : 'Admin';
 
@@ -3295,11 +3245,11 @@
                                 <strong class="text-rose-600">-$${(parseFloat(c.totalGastosHoy) || 0).toFixed(2)}</strong>
                             </div>
                             <div class="bg-white p-2 rounded-xl border border-slate-200">
-                                <span class="block text-[9px] text-slate-400 uppercase">Retiros efectivo</span>
-                                <strong class="text-amber-700">-$${(parseFloat(c.retirosEfectivo) || 0).toFixed(2)}</strong>
+                                <span class="block text-[9px] text-slate-400 uppercase">Retiros del acumulado (informativo)</span>
+                                <strong class="text-amber-700">$${(parseFloat(c.retirosEfectivo) || 0).toFixed(2)}</strong>
                             </div>
                             <div class="bg-white p-2 rounded-xl border border-betesda-lightgreen">
-                                <span class="block text-[9px] text-slate-400 uppercase">Efectivo Caja</span>
+                                <span class="block text-[9px] text-slate-400 uppercase">Efectivo del corte</span>
                                 <strong class="text-betesda-green">$${(parseFloat(c.efectivoEnCaja) || 0).toFixed(2)}</strong>
                             </div>
                         </div>
@@ -3479,11 +3429,11 @@
                         <div style="display: flex; justify-content: space-between; font-size: 10.5px;">
                             <span>(-) GASTOS DEL DÍA:</span> <strong>-$${(parseFloat(cierreObj.totalGastosHoy) || 0).toFixed(2)}</strong>
                         </div>
-                        <div style="display: flex; justify-content: space-between; font-size: 10.5px;">
-                            <span>(-) RETIROS DE EFECTIVO:</span> <strong>-$${(parseFloat(cierreObj.retirosEfectivo) || 0).toFixed(2)}</strong>
-                        </div>
                         <div style="display: flex; justify-content: space-between; border-top: 2px solid #000; padding-top: 4px; margin-top: 4px; font-size: 12px; font-weight: 900;">
-                            <span>EFECTIVO EN CAJA:</span> <span>$${(parseFloat(cierreObj.efectivoEnCaja) || 0).toFixed(2)}</span>
+                            <span>EFECTIVO DEL CORTE:</span> <span>$${(parseFloat(cierreObj.efectivoEnCaja) || 0).toFixed(2)}</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 10.5px;">
+                            <span>RETIROS DEL ACUMULADO (INFORMATIVO)</span> <strong>$${(parseFloat(cierreObj.retirosEfectivo) || 0).toFixed(2)}</strong>
                         </div>
                     </div>
 
