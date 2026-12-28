@@ -251,7 +251,7 @@ router.get('/', async (req, res, next) => {
          WHERE r.sucursal_id=? ORDER BY r.fecha DESC,r.id DESC LIMIT 1000`, [branchId, branchId]
       ),
       pool.execute(
-        `SELECT cc.id,DATE_FORMAT(cc.inicio,'%Y-%m-%d') fecha,TIME_FORMAT(cc.inicio,'%H:%i') hora,
+        `SELECT cc.id,DATE_FORMAT(COALESCE(cc.fin,cc.inicio),'%Y-%m-%d') fecha,TIME_FORMAT(COALESCE(cc.fin,cc.inicio),'%H:%i') hora,
                 u.usuario,cc.efectivo_esperado,cc.efectivo_contado,cc.diferencia,cc.estado,cc.observaciones,
                 COALESCE(SUM(CASE WHEN cm.tipo='ENTRADA' AND cm.referencia_tipo='VENTA' AND LOWER(COALESCE(cm.metodo_pago,'')) LIKE '%efectivo%' THEN cm.monto
                                   WHEN cm.tipo='SALIDA' AND cm.referencia_tipo='DEVOLUCION' AND LOWER(COALESCE(cm.metodo_pago,'')) LIKE '%efectivo%' THEN -cm.monto ELSE 0 END),0) efectivo_movimientos,
@@ -273,7 +273,7 @@ router.get('/', async (req, res, next) => {
          LEFT JOIN caja_movimientos cm ON cm.cierre_id=cc.id
          LEFT JOIN ventas v ON cm.referencia_tipo IN ('VENTA','DEVOLUCION') AND cm.referencia_id=v.id
          LEFT JOIN gastos g ON g.caja_movimiento_id=cm.id
-         WHERE c.sucursal_id=? GROUP BY cc.id,u.usuario ORDER BY cc.inicio DESC LIMIT 500`, [branchId]
+         WHERE c.sucursal_id=? GROUP BY cc.id,u.usuario ORDER BY COALESCE(cc.fin,cc.inicio) DESC LIMIT 500`, [branchId]
       )
     ]);
     const closureIds = closures.map(row => row.id);
@@ -473,10 +473,11 @@ router.post('/closures', async (req, res, next) => {
       `SELECT g.id,g.concepto,g.monto,g.observaciones FROM gastos g
        WHERE g.caja_movimiento_id IN (SELECT id FROM caja_movimientos WHERE cierre_id=?) ${await hasExpenseCancellationSchema() ? "AND g.estado='ACTIVO'" : ''} ORDER BY g.id`, [closeId]
     );
+    const closedAt = operationDateTime();
     const [updated] = await connection.execute(
-      `UPDATE caja_cierres SET fin=NOW(),efectivo_esperado=?,efectivo_contado=?,diferencia=0,estado='CERRADO',
+      `UPDATE caja_cierres SET fin=?,efectivo_esperado=?,efectivo_contado=?,diferencia=0,estado='CERRADO',
        usuario_id=?,observaciones=? WHERE id=? AND estado='ABIERTO'`,
-      [expected, expected, req.authUser.id, closureMarker || notes || null, closeId]
+      [closedAt.dateTime, expected, expected, req.authUser.id, closureMarker || notes || null, closeId]
     );
     if (!updated.affectedRows) { await connection.rollback(); return res.status(409).json({ error: 'La caja ya se cerró. Actualiza la pantalla.' }); }
     const [saleCounts] = await connection.execute(
@@ -494,7 +495,7 @@ router.post('/closures', async (req, res, next) => {
       [branchId, req.authUser.id, 'Cierre de caja', `Cerró la caja ${branch.nombre}; efectivo esperado $${expected.toFixed(2)}.`]);
     await connection.commit();
     res.status(201).json({ ok: true, cierre: { id: String(closeId), sucursalId: branchId, sucursalNombre: branch.nombre,
-      fecha: targetDate, hora: automatic ? '23:59' : new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+      fecha: automatic ? targetDate : closedAt.date, hora: automatic ? '23:59' : closedAt.time,
       fechaHoraRegistro: new Date().toISOString(), usuario: automatic ? 'Registro por Sistema' : req.authUser.usuario, tipoRegistro: automatic ? 'SISTEMA' : 'MANUAL',
       efectivo: Number(summary.efectivo), tarjeta: Number(summary.tarjeta), transferencia: Number(summary.transferencia),
       totalNeto: Number(summary.efectivo) + Number(summary.tarjeta) + Number(summary.transferencia),
